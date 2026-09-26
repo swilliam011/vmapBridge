@@ -102,6 +102,36 @@ public sealed class ExportTests : TempDirTest
         Assert.Equal("path", ViewModels.MainViewModel.SanitizeFileName("  "));
     }
 
+    [Theory]
+    [InlineData("""{"status":"auto"}""", Map.SnipStatus.Auto)]
+    [InlineData("""{"status":"cancel"}""", Map.SnipStatus.Cancel)]
+    [InlineData("""{}""", Map.SnipStatus.Cancel)]              // a missing status counts as cancel
+    [InlineData("""{"status":"weird"}""", Map.SnipStatus.Cancel)]
+    [InlineData("""{"status":1}""", Map.SnipStatus.Cancel)]
+    [InlineData("""null""", Map.SnipStatus.Cancel)]
+    public void SnipResult_StatusParsing(string json, Map.SnipStatus expected)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(expected, Map.SnipResult.Parse(doc.RootElement).Status);
+    }
+
+    [Fact]
+    public void SnipResult_CropMapping()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse("""{"status":"ok","x":100,"y":80,"w":300,"h":200,"dpr":1.5,"vw":1000,"vh":800}""");
+        var ok = Map.SnipResult.Parse(doc.RootElement);
+        Assert.Equal(Map.SnipStatus.Ok, ok.Status);
+        Assert.Equal((100, 80, 300, 200), ok.CropIn(1000, 800));   // 1:1
+        Assert.Equal((150, 120, 450, 300), ok.CropIn(1500, 1200)); // scaled by bitmap / viewport, not by dpr
+        // No viewport reported: devicePixelRatio, then 1.
+        Assert.Equal((150, 120, 450, 300), (ok with { Vw = 0, Vh = 0 }).CropIn(1500, 1200));
+        Assert.Equal((100, 80, 300, 200), (ok with { Vw = 0, Vh = 0, Dpr = 0 }).CropIn(1500, 1200));
+        // Clamped inside the bitmap.
+        Assert.Equal((900, 700, 100, 100), (ok with { X = 900, Y = 700 }).CropIn(1000, 800));
+        Assert.Equal((0, 0, 1000, 800), (ok with { X = -50, Y = -20, W = 5000, H = 5000 }).CropIn(1000, 800));
+        Assert.Equal((999, 799, 1, 1), (ok with { X = 2000, Y = 2000 }).CropIn(1000, 800));
+    }
+
     private static LocationData Pin(string id, double lat, double lng, string desc, ProjectLocator files)
     {
         File.WriteAllBytes(Path.Combine(files.ImagesFolder, $"{id}_20260101000000.png"), Png(Solid(12, 10)));

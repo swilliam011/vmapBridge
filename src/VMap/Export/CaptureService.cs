@@ -86,6 +86,64 @@ public sealed class CaptureService(MapBridge bridge, LogService log)
         return await CaptureJpegAsync(scale: 0.5);
     }
 
+    /// <summary>
+    /// A node's manual snip (docs §5.5; cs:3119-3182): the map is put on the node at the
+    /// capture zoom with the node ringed, and the banner waits for the user. Returns the
+    /// snipped region as JPEG 80, or null for "Auto" (or a failed crop), after which the
+    /// caller uses the automated capture. "Cancel Export", a page reload, a failed map
+    /// process or the window closing throw <see cref="OperationCanceledException"/>.
+    /// </summary>
+    public async Task<byte[]?> NodeManualAsync(PathData path, LocationData node, int index, int count)
+    {
+        await bridge.RequestAsync("fitPoint", new { lat = node.Latitude, lng = node.Longitude, zoom = (int?)null });
+        await IdleAsync();
+        await bridge.RequestAsync("setSelection", new { kind = "path", id = (string?)null, pathId = path.ID, nodeId = node.ID, recenter = false });
+
+        string title = string.IsNullOrWhiteSpace(node.Title) ? "(untitled)" : node.Title;
+        var pending = bridge.ArmSnip();
+        try
+        {
+            await bridge.RequestAsync("beginSnip", new { label = $"Node {index} of {count} — {title}" });
+            var result = await pending;
+            switch (result.Status)
+            {
+                case SnipStatus.Cancel:
+                    throw new OperationCanceledException("Export cancelled from the snip.");
+                case SnipStatus.Auto:
+                    log.Log($"Node {index}/{count}: automated capture.");
+                    return null;
+            }
+            // The page hid its UI and waited two frames before posting: capture now, before
+            // anything can move the view away from what was under the box.
+            byte[]? jpeg = await SnipJpegAsync(result);
+            if (jpeg is null) log.Log($"Node {index}/{count}: snip capture failed; automated capture used.");
+            return jpeg;
+        }
+        finally
+        {
+            bridge.DisarmSnip();
+            bridge.Send("cancelSnip");
+        }
+    }
+
+    private async Task<byte[]?> SnipJpegAsync(SnipResult snip)
+    {
+        if (Window is null) return null;
+        try
+        {
+            var frame = ImageCodec.Decode(await Window.CaptureMapPngAsync());
+            var (x, y, w, h) = snip.CropIn(frame.PixelWidth, frame.PixelHeight);
+            var cropped = new System.Windows.Media.Imaging.CroppedBitmap(frame, new System.Windows.Int32Rect(x, y, w, h));
+            cropped.Freeze();
+            return ExportImaging.ToJpeg(cropped);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            log.Log($"Snip capture failed: {ex.Message}");
+            return null;
+        }
+    }
+
     /// <summary>Waits for the basemap to settle; falls back to videoMap's 1.4 s if the idle check itself fails.</summary>
     public async Task IdleAsync()
     {

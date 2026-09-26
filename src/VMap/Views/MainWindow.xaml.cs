@@ -86,6 +86,7 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (!ViewModel.ConfirmLeave()) e.Cancel = true;
+        else _bridge.CancelSnip("the window is closing");   // docs §5.5
     }
 
     // ── Images: drop zone, Delete Image, fetch capture slot, search popup ─────

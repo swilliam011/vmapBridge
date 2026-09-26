@@ -62,6 +62,15 @@ public sealed class SelfTestContext
         }
     }
 
+    /// <summary>Runs a script in the map page (tests only) and returns its JSON result.</summary>
+    public async Task<JsonElement> EvalAsync(string script)
+    {
+        var core = await Window.MapCore;
+        string json = await core.ExecuteScriptAsync(script);
+        using var doc = JsonDocument.Parse(string.IsNullOrEmpty(json) ? "null" : json);
+        return doc.RootElement.Clone();
+    }
+
     /// <summary>Screenshot of the map WebView (device pixels), saved as <paramref name="fileName"/>.</summary>
     public async Task<(byte[] Png, PixelStats Stats)> CaptureMapAsync(string fileName)
     {

@@ -15,8 +15,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M6 | Images | **DONE** (m6-images PASS 13/13) | 26/09/2026 |
 | M7 | CSV import | **DONE** (m7-csv PASS 8/8) | 26/09/2026 |
 | M8 | Export (auto) + capture infrastructure | **DONE** (m8-export PASS: CH 10/10 incl. golden match, BOE 9/9) | 26/09/2026 |
-| M9 | Export (manual snip) | next | |
-| M10 | Area Search window | | |
+| M9 | Export (manual snip) | **DONE** (m9-snip PASS 12/12) | 26/09/2026 |
+| M10 | Area Search window | next | |
 | M11 | Prompt Builder | | |
 | M12 | Basemap polish, packaging | | |
 
@@ -311,6 +311,65 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 - **Unit tests: 104**, including the synthetic export: the top-5 row order, a 5×2 TL grid with 4 padding cells, a 3-column TL grid, the Appendix and orphan pages, the no-Year GPS line, the control character stripped, the route node absent, and FitWithinBox reproducing the golden cover size.
 - **Full suite.** 13 runs pass (180 checks).
 
+## M9: what was built
+
+- **`wwwroot\js\snip.js`** is a port of map:919-1075.
+  - `beginSnip{label}` shows the banner (label, **Auto**, **Cancel Export**). The hint line is gone.
+  - Document capture-phase listeners own the right button:
+    - A right-drag draws the dashed `#snip-rect`.
+    - `map.stop()` runs when the drag starts.
+    - A drag under 8 px keeps the snip armed.
+    - Esc discards the drag in progress.
+    - `contextmenu` is swallowed while armed.
+  - `finish` hides the UI, stops the map, waits two frames, then posts `SNIP_RESULT {status,x,y,w,h,dpr,vw,vh}`.
+  - `cancelSnip` is idempotent.
+- **`map-layers.js` gates every gesture in export mode** (F-35):
+  - Pin, area, line and path-pin handlers return early, *without* stopping propagation, so a press on a pin still pans the map for framing.
+  - Map menus and the Delete relay are off.
+  - Path-pin and corner drags are switched off: `.dragging` for markers on the map, `options.draggable` for those that aren't.
+  - Manual mode keeps the keyboard; auto mode still gets the shield.
+  - `mapState` reports `draggable`, `exportMode`, `shield` and `panZoom`.
+- **`Map\SnipResult`**:
+  - `Parse`: a missing or unknown status counts as cancel.
+  - `CropIn`: scales by bitmap/viewport, falls back to dpr and then 1, and clamps inside the bitmap. This is cs:3201-3213.
+- **`MapBridge`** holds the pending snip (`ArmSnip` / `DisarmSnip` / `CancelSnip`).
+  - While a snip is pending, every action except SNIP_RESULT, REPLY, JS_ERROR, JS_LOG and READY is dropped (cs:139-162).
+  - **READY and `ProcessFailed` cancel the pending snip** (F-49: the old app then ignored every map message for good).
+  - `MainWindow` cancels it when a close goes ahead.
+- **`CaptureService.NodeManualAsync`** runs these steps: `fitPoint` (capture zoom) → `whenIdle` → `setSelection` (node ringed) → arm → `beginSnip` (a request, so a broken page fails instead of waiting forever) → await.
+  - `ok`: an immediate `CapturePreview`, then the crop, then JPEG 80.
+  - `auto`, or a failed crop: null, and the caller takes the automated capture.
+  - `cancel`: `OperationCanceledException`.
+  - `finally`: disarm, then `cancelSnip`.
+- **`ExportPath`** calls it for manual mode. A bridge failure (timeout, page gone) now ends the export with "Export failed: …" instead of an unhandled exception.
+
+## M9: results (26/09/2026)
+
+- **m9-snip on CH: 12/12.** The snips are real right-drags dispatched into the page, so they run through the capture-phase listeners, `finish` and SNIP_RESULT. Nothing is a posted fake.
+  - The banner reads "Node 1 of 8 — Path Start" with Auto and Cancel Export and no hint line.
+  - While armed:
+    - The map still pans and zooms (no shield).
+    - A `SELECT` is dropped.
+    - Path pins report 0 draggable.
+    - A press and click on another path pin changes neither the ring nor the path.
+    - A 4 px drag and an Esc'd drag leave it armed.
+    - `contextmenu` is cancelled and no menu shows.
+  - Node 1's box (100,80,300,200) → a 300×200 JPEG at 2,880,000 × 1,920,000 EMU (fitted inside 8 cm). Nodes 3-8 → 320×240 at 2,880,000 × 2,160,000.
+  - Auto on node 2 → the 684² automated square at 2,650,000 EMU, for that node only.
+  - **The snip is the view under the box.** Node 3 was re-shown with the same ring and cropped at the same box: 0.06% of pixels differ by more than 64, against 7.89% for the box shifted by (60, 45).
+  - **Cancel Export:** no file, the view restored exactly, export mode off.
+  - **A page reload mid-snip:** the export is cancelled, no file is written, and a `SELECT` afterwards selects the pin, so messages flow again.
+- **The test caught one real bug.** `setPathPinsActive` and `setAreaPinsActive` re-enabled dragging when the node was ringed for its snip. Both now skip that in export mode (trap 13).
+- **Unit tests: 111** (status parsing, and the crop scale, fallbacks and clamps).
+- **Full suite:** 14 runs pass (192 checks).
+
+### Manual check for the user
+
+Export Path → Manual on a real project, then:
+1. Wheel-zoom and left-drag to frame a node, then right-drag a box. The page in the document should be exactly what was under the box.
+2. Start a right-drag, press Esc, then drag again. The first box should be discarded.
+3. A plain right-click should do nothing: no menu, and the snip stays armed.
+
 ## Deviations from the plan
 
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
@@ -334,6 +393,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 10. **A WPF frame decoded off the UI thread keeps thread affinity even when frozen**, through its metadata, so encoding it on the UI thread throws "different thread owns it". Copy the pixels into `BitmapSource.Create(...)`, which `ImageCodec.Decode` does.
 11. **An AsyncRelayCommand that doubles as its own Stop button** needs `AllowConcurrentExecutions = true`, or the second click is disabled while it runs.
 12. **Bash heredocs die on some apostrophes and escapes in this harness.** Write the edit script with the Write tool and run it.
+13. **Gating Leaflet drags needs more than one switch.** Helpers such as `setPathPinsActive` and `setAreaPinsActive` call `dragging.enable()` whenever something is highlighted, and a snip highlights its node. Every `enable()` has to check the gate too.
+14. **Leaflet deletes `marker.dragging` when the marker leaves the map**, and rebuilds it from `options.draggable` when it is re-added. A drag gate has to set the option for markers that are off the map.
 
 ## Open items
 

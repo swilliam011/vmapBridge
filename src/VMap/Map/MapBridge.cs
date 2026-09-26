@@ -21,13 +21,17 @@ public sealed class MapBridge(LogService log)
     private readonly Queue<string> _queued = new();
     private readonly Dictionary<int, TaskCompletionSource<JsonElement>> _requests = [];
     private int _seq;
+    private TaskCompletionSource<SnipResult>? _snip;
 
     public bool IsReady { get; private set; }
+
+    /// <summary>True from <see cref="ArmSnip"/> until <see cref="DisarmSnip"/>.</summary>
+    public bool IsSnipPending => _snip is not null;
 
     /// <summary>Raised on every READY, including after a page reload.</summary>
     public event Action? Ready;
 
-    /// <summary>Any action other than READY/REPLY/JS_ERROR/JS_LOG.</summary>
+    /// <summary>Any action other than READY/REPLY/JS_ERROR/JS_LOG/SNIP_RESULT, while no snip is pending.</summary>
     public event Action<string, JsonElement>? MessageReceived;
 
     /// <summary>Test-only JS_LOG payloads (for example requested URLs).</summary>
@@ -46,7 +50,31 @@ public sealed class MapBridge(LogService log)
         {
             IsReady = false;
             FailAll("WebView2 process failed");
+            CancelSnip("the map process failed");
         };
+    }
+
+    /// <summary>
+    /// Arms the pending snip (docs §5.5). Until <see cref="DisarmSnip"/>, every action except
+    /// SNIP_RESULT, REPLY, JS_ERROR, JS_LOG and READY is dropped. The task has no timeout:
+    /// it completes with the SNIP_RESULT, or as cancelled on READY, a failed WebView2
+    /// process or <see cref="CancelSnip"/>.
+    /// </summary>
+    public Task<SnipResult> ArmSnip()
+    {
+        _snip?.TrySetResult(SnipResult.Cancelled);
+        _snip = new TaskCompletionSource<SnipResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return _snip.Task;
+    }
+
+    public void DisarmSnip() => _snip = null;
+
+    /// <summary>Completes a pending snip as cancelled; nothing happens when none is pending.</summary>
+    public void CancelSnip(string reason)
+    {
+        if (_snip is null) return;
+        log.Log($"Snip cancelled: {reason}.");
+        _snip.TrySetResult(SnipResult.Cancelled);
     }
 
     public void Send(string cmd, object? args = null) => Post(Serialize(cmd, null, args));
@@ -129,9 +157,14 @@ public sealed class MapBridge(LogService log)
         switch (action)
         {
             case "READY":
+                // A reload loses the banner: the export cannot wait on it (F-49).
+                CancelSnip("the map page reloaded");
                 IsReady = true;
                 Flush();
                 Ready?.Invoke();
+                break;
+            case "SNIP_RESULT":
+                _snip?.TrySetResult(SnipResult.Parse(data));
                 break;
             case "REPLY":
                 CompleteRequest(data);
@@ -143,6 +176,7 @@ public sealed class MapBridge(LogService log)
                 JsLog?.Invoke(data);
                 break;
             default:
+                if (_snip is not null) break;   // snip gating (cs:139-162)
                 MessageReceived?.Invoke(action, data);
                 break;
         }

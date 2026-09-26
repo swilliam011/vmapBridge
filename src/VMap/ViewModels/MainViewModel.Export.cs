@@ -64,7 +64,7 @@ public sealed partial class MainViewModel
             for (int i = 0; i < plan.Nodes.Count; i++)
             {
                 var node = plan.Nodes[i];
-                if (manual && await ManualCaptureAsync(path, node, i + 1, plan.Nodes.Count) is { } snip)
+                if (manual && await Captures.NodeManualAsync(path, node, i + 1, plan.Nodes.Count) is { } snip)
                 {
                     captures.Add(new NodeCapture(snip, Manual: true));
                     continue;
@@ -97,6 +97,11 @@ public sealed partial class MainViewModel
         {
             Status.Set("Export cancelled.");
         }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            // The map stopped answering (page reload, failed process): no file is written.
+            Status.Set($"Export failed: {ex.Message}");
+        }
         finally
         {
             if (view is not null)
@@ -115,8 +120,4 @@ public sealed partial class MainViewModel
         _map.PushSelection(Selection, recenter: false);
         _map.PushSight(Selection.Item);
     }
-
-    /// <summary>Manual snips arrive with M9; until then every node uses the automated capture.</summary>
-    private Task<byte[]?> ManualCaptureAsync(Models.PathData path, Models.LocationData node, int index, int count) =>
-        Task.FromResult<byte[]?>(null);
 }

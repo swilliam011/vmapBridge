@@ -17,6 +17,9 @@
     var pastePinAvailable = false;
     var lastPins = { mode: 'score', minYear: 0, maxYear: 0 };
 
+    // Export mode (docs §5.3, §5.5): no gesture selects, drags or opens a menu.
+    var exportMode = false, shield = null;
+
     // ── Press/drag guard ────────────────────────────────────────────────────
     var pressed = false;       // a path pin or area corner is held down or dragging
     var deferred = [];         // host commands waiting for the release
@@ -61,12 +64,13 @@
     }
 
     map.on('contextmenu', function (e) {
+        if (exportMode) return;
         showMenu(e.originalEvent.pageX, e.originalEvent.pageY, createItems(e).concat([gps(e)]));
     });
 
     // The Delete key reaches the page, not WPF, while the map has focus: relay it.
     document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Delete') return;
+        if (e.key !== 'Delete' || exportMode) return;
         var t = e.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
         vmap.post('DELETE_SELECTED', {});
@@ -142,9 +146,10 @@
             var marker = L.circleMarker([item.Latitude, item.Longitude], { radius: 10, fillColor: getColor(item, mode, minYear, maxYear), color: '#333', weight: 1.5, fillOpacity: 1 }).addTo(map);
             var selectThis = function () { highlightMarker(item.ID); vmap.post('SELECT', { id: item.ID }); };
             // Select on press, as path pins do; a plain click re-asserts (a no-op in C#).
-            marker.on('mousedown', function (e) { L.DomEvent.stopPropagation(e); selectThis(); });
-            marker.on('click', function (e) { L.DomEvent.stopPropagation(e); selectThis(); });
+            marker.on('mousedown', function (e) { if (exportMode) return; L.DomEvent.stopPropagation(e); selectThis(); });
+            marker.on('click', function (e) { if (exportMode) return; L.DomEvent.stopPropagation(e); selectThis(); });
             marker.on('contextmenu', function (e) {
+                if (exportMode) return;
                 L.DomEvent.stopPropagation(e);
                 showMenu(e.originalEvent.pageX, e.originalEvent.pageY, [
                     { label: 'Open in Google Maps', action: function () { vmap.post('OPEN_GOOGLE', { kind: 'pin', id: item.ID }); } },
@@ -173,7 +178,7 @@
         a.markers.forEach(function (m) {
             if (active) {
                 if (!map.hasLayer(m)) m.addTo(map);
-                if (m.dragging) m.dragging.enable();
+                if (m.dragging && !exportMode) m.dragging.enable();
             } else {
                 if (m.dragging) m.dragging.disable();
                 if (map.hasLayer(m)) map.removeLayer(m);
@@ -256,11 +261,13 @@
 
             // Areas select by clicking the FILL, never the pins; right-click does not select.
             polygon.on('click', function (e) {
+                if (exportMode) return;
                 L.DomEvent.stopPropagation(e);
                 highlightArea(area.ID);
                 vmap.post('SELECT_AREA', { id: area.ID });
             });
             polygon.on('contextmenu', function (e) {
+                if (exportMode) return;
                 L.DomEvent.stopPropagation(e);
                 // The polygon swallows the map's own right-click, so it offers the
                 // create items too, anchored at the clicked point.
@@ -272,10 +279,11 @@
             });
 
             ['tl', 'tr', 'bl', 'br'].forEach(function (key) {
-                var m = L.marker(c[key], { icon: makeCornerIcon(key === 'br'), draggable: true, pane: 'areasPane', zIndexOffset: 1000 });
+                var m = L.marker(c[key], { icon: makeCornerIcon(key === 'br'), draggable: !exportMode, pane: 'areasPane', zIndexOffset: 1000 });
                 m._cornerKey = key;
-                m.on('mousedown', function (ev) { pressed = true; if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); });
+                m.on('mousedown', function (ev) { if (exportMode) return; pressed = true; if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); });
                 m.on('contextmenu', function (e) {
+                    if (exportMode) return;
                     L.DomEvent.stopPropagation(e);
                     showMenu(e.originalEvent.pageX, e.originalEvent.pageY, [gps(e)]);
                 });
@@ -342,12 +350,12 @@
         }
     }
 
-    // Path pins stay on the map and draggable at all times, so a press-drag works on
-    // a not-yet-selected path (the press selects it first).
+    // Path pins stay on the map and draggable at all times (except in export mode), so a
+    // press-drag works on a not-yet-selected path (the press selects it first).
     function setPathPinsActive(p) {
         p.markers.forEach(function (m) {
             if (!map.hasLayer(m)) m.addTo(map);
-            if (m.dragging) m.dragging.enable();
+            if (m.dragging && !exportMode) m.dragging.enable();
         });
     }
 
@@ -429,11 +437,13 @@
 
             function attachLineHandlers(line, segIndex) {
                 line.on('click', function (e) {
+                    if (exportMode) return;
                     L.DomEvent.stopPropagation(e);
                     highlightPath(path.ID, null);
                     vmap.post('SELECT_PATH', { pathId: path.ID, nodeId: null });
                 });
                 line.on('contextmenu', function (e) {
+                    if (exportMode) return;
                     L.DomEvent.stopPropagation(e);
                     var at = { pathId: path.ID, lat: e.latlng.lat, lng: e.latlng.lng, segIndex: segIndex };
                     var items = [
@@ -461,7 +471,7 @@
             nodes.forEach(function (node, idx) {
                 var isEnd = (idx === 0 || idx === nodes.length - 1);
                 var ratio = (maxDescLen > 0) ? (descLen(node) / maxDescLen) : 0;
-                var m = L.marker([node.Latitude, node.Longitude], { icon: makePathPinIcon(false, isEnd, ratio, !!node.IsRouteNode), draggable: true, pane: 'pathPinsPane', zIndexOffset: 1000 });
+                var m = L.marker([node.Latitude, node.Longitude], { icon: makePathPinIcon(false, isEnd, ratio, !!node.IsRouteNode), draggable: !exportMode, pane: 'pathPinsPane', zIndexOffset: 1000 });
                 m._nodeId = node.ID;
                 m._pathId = path.ID;
                 m._ratio = ratio;
@@ -481,12 +491,14 @@
                 var dragged = false;
                 // Selects on press, including a right-button press (as videoMap).
                 m.on('mousedown', function () {
+                    if (exportMode) return;
                     pressed = true;
                     dragged = false;
                     emphasizeNoRebuild();
                     vmap.post('SELECT_PATH', { pathId: path.ID, nodeId: node.ID });
                 });
                 m.on('click', function (e) {
+                    if (exportMode) return;
                     L.DomEvent.stopPropagation(e);
                     if (dragged) return;
                     if (selectedPathId === path.ID) { restylePathPins(p, node.ID); ringNodeId = node.ID; }
@@ -501,6 +513,7 @@
                     setTimeout(function () { dragged = false; release(); }, 0);
                 });
                 m.on('contextmenu', function (e) {
+                    if (exportMode) return;
                     L.DomEvent.stopPropagation(e);
                     var items = [];
                     if (selectedPathId === path.ID) {
@@ -547,9 +560,27 @@
     // Export mode (docs §5.3): the sight circle and any menu must not appear in captures,
     // and in automated captures nothing the user does may move or select anything. A
     // transparent shield over the map takes every pointer event (it is invisible in the
-    // screenshot). Manual snips (allowPanZoom) keep pan and zoom but block selection/drags.
-    var exportMode = false, shield = null;
+    // screenshot). Manual snips (allowPanZoom) keep pan and zoom; every gesture handler
+    // above returns early and the pin/corner drags are switched off.
     vmap.isExporting = function () { return exportMode; };
+
+    // Path pins and area corners. A corner not yet on the map has no .dragging, so its
+    // option is set instead (Leaflet reads it when the marker is added).
+    function draggables() {
+        var list = [];
+        Object.keys(pathsById).forEach(function (k) { list = list.concat(pathsById[k].markers); });
+        Object.keys(areasById).forEach(function (k) { list = list.concat(areasById[k].markers); });
+        return list;
+    }
+    function setDragging(on) {
+        draggables().forEach(function (m) {
+            m.options.draggable = on;
+            if (m.dragging) { if (on) m.dragging.enable(); else m.dragging.disable(); }
+        });
+    }
+    function draggableCount() {
+        return draggables().filter(function (m) { return m.dragging ? m.dragging.enabled() : !!m.options.draggable; }).length;
+    }
     vmap.on('setExportMode', function (a) {
         exportMode = !!a.on;
         hideMenu();
@@ -564,11 +595,12 @@
                 });
                 document.body.appendChild(shield);
             }
-            map.keyboard.disable();
+            if (!a.allowPanZoom) map.keyboard.disable();
         } else {
             if (shield) { shield.remove(); shield = null; }
             map.keyboard.enable();
         }
+        setDragging(!exportMode);
         return true;
     });
 
@@ -606,6 +638,10 @@
             selection: { pin: ringPin, area: selectedAreaId, path: selectedPathId, node: ringNodeId },
             sight: sightCircle ? { lat: sightCircle.getLatLng().lat, lng: sightCircle.getLatLng().lng } : null,
             pastePinAvailable: pastePinAvailable,
+            draggable: draggableCount(),
+            exportMode: exportMode,
+            shield: !!shield,
+            panZoom: map.dragging.enabled() && map.scrollWheelZoom.enabled(),
             bounds: (function () { var b = map.getBounds(); return { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }; })(),
             mode: lastPins.mode
         };
