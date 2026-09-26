@@ -16,7 +16,8 @@ public interface ISelfTestScenario
 /// Runs one scenario against the real window (docs §8), writes report.json plus any
 /// screenshots to --out, and exits 0 only if every check passed.
 /// </summary>
-public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBridge bridge, WebViewFactory factory, LogService log)
+public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBridge bridge, WebViewFactory factory, LogService log,
+                                    TestDialogService dialogs, TestClipboardService clipboard)
 {
     private static readonly TimeSpan Watchdog = TimeSpan.FromMinutes(4);
 
@@ -24,6 +25,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
     {
         ["m0-map"] = () => new Scenarios.M0MapScenario(),
         ["m2-view"] = () => new Scenarios.M2ViewScenario(),
+        ["m3-edit"] = () => new Scenarios.M3EditScenario(),
     };
 
     public async Task<int> RunAsync()
@@ -37,7 +39,9 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
             Factory = factory,
             Options = options,
             OutDir = outDir,
-            Report = new SelfTestReport { Scenario = options.SelfTest! }
+            Report = new SelfTestReport { Scenario = options.SelfTest! },
+            Dialogs = dialogs,
+            Clipboard = clipboard
         };
         bridge.JsLog += data =>
         {

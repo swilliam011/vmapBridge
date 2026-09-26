@@ -1,20 +1,78 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using Microsoft.Win32;
 
 namespace VMap.Services;
 
-/// <summary>Every dialog goes through here, so selftests can answer them.</summary>
+/// <summary>Every dialog and shell hand-off goes through here, so selftests can answer them.</summary>
 public interface IDialogService
 {
     string? OpenXlsx(string? initialFolder);
+    string? SaveXlsx(string? initialFolder, string defaultName);
+
+    /// <summary>A Yes/No question; true for Yes.</summary>
+    bool Confirm(string text, string caption);
+
+    /// <summary>An OK box stating a fact.</summary>
+    void Inform(string text, string caption);
+
+    void OpenUrl(string url);
 }
 
 public sealed class DialogService : IDialogService
 {
+    private const string XlsxFilter = "Excel files (*.xlsx)|*.xlsx";
+
+    private static Window? Owner => Application.Current?.MainWindow;
+
     public string? OpenXlsx(string? initialFolder)
     {
-        var dlg = new OpenFileDialog { Filter = "Excel files (*.xlsx)|*.xlsx" };
+        var dlg = new OpenFileDialog { Filter = XlsxFilter };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
-        return dlg.ShowDialog(Application.Current.MainWindow) == true ? dlg.FileName : null;
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
     }
+
+    public string? SaveXlsx(string? initialFolder, string defaultName)
+    {
+        var dlg = new SaveFileDialog { Filter = XlsxFilter, FileName = defaultName };
+        if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
+    }
+
+    public bool Confirm(string text, string caption) =>
+        (Owner is null ? MessageBox.Show(text, caption, MessageBoxButton.YesNo) : MessageBox.Show(Owner, text, caption, MessageBoxButton.YesNo)) == MessageBoxResult.Yes;
+
+    public void Inform(string text, string caption)
+    {
+        if (Owner is null) MessageBox.Show(text, caption, MessageBoxButton.OK);
+        else MessageBox.Show(Owner, text, caption, MessageBoxButton.OK);
+    }
+
+    public void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+}
+
+/// <summary>Clipboard access; the selftests swap in a private one so the user's clipboard is untouched.</summary>
+public interface IClipboardService
+{
+    string? GetText();
+    void SetText(string text);
+}
+
+public sealed class ClipboardService : IClipboardService
+{
+    // Another process can hold the clipboard briefly (CLIPBRD_E_CANT_OPEN): retry a few times.
+    private static T Retry<T>(Func<T> f)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { return f(); }
+            catch (COMException) when (i < 5) { Thread.Sleep(40); }
+            catch (ExternalException) when (i < 5) { Thread.Sleep(40); }
+        }
+    }
+
+    public string? GetText() => Retry(() => Clipboard.ContainsText() ? Clipboard.GetText() : null);
+
+    public void SetText(string text) => Retry(() => { Clipboard.SetDataObject(text, copy: true); return true; });
 }

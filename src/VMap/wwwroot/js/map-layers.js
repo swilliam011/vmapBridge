@@ -558,7 +558,7 @@
             paths: pathOrder.length,
             nodes: nodes,
             firstPin: firstPin ? { lat: firstPin.lat, lng: firstPin.lng, id: markers[0]._vmapId } : null,
-            pinColors: markers.map(function (m) { return { id: m._vmapId, color: m.options.fillColor }; }),
+            pinColors: markers.map(function (m) { var ll = m.getLatLng(); return { id: m._vmapId, color: m.options.fillColor, lat: ll.lat, lng: ll.lng }; }),
             areaColors: Object.keys(areasById).map(function (k) { return { id: k, color: areasById[k].baseColor, tl: areasById[k].isTL }; }),
             selection: { pin: ringPin, area: selectedAreaId, path: selectedPathId, node: ringNodeId },
             sight: sightCircle ? { lat: sightCircle.getLatLng().lat, lng: sightCircle.getLatLng().lng } : null,

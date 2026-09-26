@@ -27,10 +27,11 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly ThumbnailCache _thumbs;
     private readonly LogService _log;
+    private readonly IClipboardService _clipboard;
     private bool _syncingLists;
 
     public MainViewModel(StatusService status, LogService log, ProjectService projects, MapBridge bridge, MapSync map,
-                         IDialogService dialogs, SettingsStore settings, ThumbnailCache thumbs)
+                         IDialogService dialogs, SettingsStore settings, ThumbnailCache thumbs, IClipboardService clipboard)
     {
         Status = status;
         _log = log;
@@ -39,6 +40,7 @@ public sealed partial class MainViewModel : ObservableObject
         _dialogs = dialogs;
         _settings = settings;
         _thumbs = thumbs;
+        _clipboard = clipboard;
         Images = new ImagePanelViewModel(thumbs);
         map.StateRequested += PushAll;
         bridge.MessageReceived += OnMapMessage;
@@ -103,6 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadList()
     {
+        if (!ConfirmLeave()) return;
         string? path = _dialogs.OpenXlsx(_settings.Current.LastFolder);
         if (path is null) return;
         RememberFolder(path);
@@ -141,6 +144,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var p = Project!;
         Selection = Selection.None;
+        _leaveWarned = false;
         _syncingLists = true;
         try
         {
@@ -229,18 +233,32 @@ public sealed partial class MainViewModel : ObservableObject
                     if (node is not null) Select(new Selection.PathNode(path, node), recenter: false);
                 }
                 break;
+            case "NEW_ITEM":
+                if (data.Num("lat") is { } lat && data.Num("lng") is { } lng) NewItem(lat, lng);
+                break;
+            case "DELETE_SELECTED":
+                DeleteSelected();
+                break;
+            case "GET_GPS":
+                if (data.Num("lat") is { } glat && data.Num("lng") is { } glng) CopyGps(glat, glng);
+                break;
+            case "OPEN_GOOGLE":
+                OpenGoogle(data.Str("kind"), data.Str("id"));
+                break;
         }
     }
 
     // ── Selection ───────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Makes <paramref name="next"/> the selection. The same object again is a no-op: the
-    /// page fires SELECT on both mousedown and click (docs §9 F-47).
+    /// Makes <paramref name="next"/> the selection, auto-saving the current item first.
+    /// The same object again is a no-op: the page fires SELECT on both mousedown and
+    /// click (docs §9 F-47).
     /// </summary>
     public void Select(Selection next, bool recenter)
     {
         if (Selection.IsSame(next)) return;
+        AutoSave();
         Selection = next;
         Editor.LoadFrom(next.Item);
         SyncLists();

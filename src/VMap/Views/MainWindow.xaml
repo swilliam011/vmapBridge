@@ -4,6 +4,8 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:v="clr-namespace:VMap.Views"
         Title="VMap"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing"
         WindowState="Maximized"
         Background="#F0F2F5">
 
@@ -259,6 +261,7 @@
                             </Grid.ColumnDefinitions>
                             <Button Grid.Column="0"
                                     x:Name="BtnNewList"
+                                    Command="{Binding NewListCommand}"
                                     Content="New List (.xlsx)"
                                     Height="35"
                                     Background="#2c3e50"
@@ -349,6 +352,7 @@
                                    Style="{StaticResource EditLabel}"/>
                         <DockPanel>
                             <Button x:Name="BtnPasteCoords"
+                                    Command="{Binding PasteCoordinatesCommand}"
                                     Style="{StaticResource IconButton}"
                                     Content="P"
                                     Background="#7f8c8d"/>
@@ -407,6 +411,7 @@
                                    Foreground="#c0392b"/>
                         <DockPanel>
                             <Button x:Name="BtnPasteSight"
+                                    Command="{Binding PasteSightCommand}"
                                     Style="{StaticResource IconButton}"
                                     Content="P"
                                     Background="#c0392b"/>
@@ -594,6 +599,7 @@
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0"
                                 x:Name="BtnSave"
+                                Command="{Binding SaveCommand}"
                                 Content="Save"
                                 Height="45"
                                 Background="#27ae60"
@@ -612,6 +618,7 @@
                                 Margin="3,0,3,0"/>
                         <Button Grid.Column="2"
                                 x:Name="BtnDelete"
+                                Command="{Binding DeleteCommand}"
                                 Content="Delete"
                                 Height="45"
                                 Background="#e74c3c"

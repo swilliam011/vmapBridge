@@ -33,14 +33,28 @@ public partial class App : Application
         sc.AddSingleton(_log);
         sc.AddLogging(b => b.ClearProviders().AddProvider(_log));
         sc.AddSingleton<StatusService>();
-        sc.AddSingleton(_ => new SettingsStore());
+        // Selftests never touch the user's settings.json.
+        sc.AddSingleton(_ => new SettingsStore(options.IsSelfTest ? Path.Combine(Path.GetTempPath(), "vmap-selftest-settings.json") : null));
         sc.AddSingleton(_ => new BasemapCatalog(Path.Combine(WebViewFactory.WwwRoot, "config", "basemaps.json")));
         sc.AddSingleton<WebViewFactory>();
         sc.AddSingleton<MapBridge>();
         sc.AddSingleton<MapSync>();
+        sc.AddSingleton<BackupService>();
         sc.AddSingleton<ProjectService>();
         sc.AddSingleton<ThumbnailCache>();
-        sc.AddSingleton<IDialogService, DialogService>();
+        if (options.IsSelfTest)
+        {
+            // Selftests answer dialogs themselves and never touch the user's clipboard.
+            sc.AddSingleton<TestDialogService>();
+            sc.AddSingleton<IDialogService>(sp => sp.GetRequiredService<TestDialogService>());
+            sc.AddSingleton<TestClipboardService>();
+            sc.AddSingleton<IClipboardService>(sp => sp.GetRequiredService<TestClipboardService>());
+        }
+        else
+        {
+            sc.AddSingleton<IDialogService, DialogService>();
+            sc.AddSingleton<IClipboardService, ClipboardService>();
+        }
         sc.AddSingleton<MainViewModel>();
         sc.AddSingleton<MainWindow>();
         sc.AddSingleton<SelfTestRunner>();

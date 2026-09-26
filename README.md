@@ -21,6 +21,6 @@ src\VMap\bin\Debug\net10.0-windows\VMap.exe
 VMap.exe --selftest <scenario> --out <dir> [--project <xlsx>] [--basemap <id>] [--culture <name>]
 ```
 
-Writes `report.json` and screenshots to `<dir>`. Exit code: 0 pass, 1 fail, 2 crash. Scenarios: `m0-map`.
+Writes `report.json` and screenshots to `<dir>`. Exit code: 0 pass, 1 fail, 2 crash. Scenarios: `m0-map`, `m2-view`, `m3-edit`. Working copies of the frozen fixtures: `toolsNew-VMapSandbox.ps1 -Fixture TH|CH|BOE -Name <run>`.
 
 Basemap ids are listed in `src\VMap\wwwroot\config\basemaps.json`: `ofm-liberty` (default), `ofm-bright`, `ofm-positron`, `osm` and `esri-imagery` (opt-in).

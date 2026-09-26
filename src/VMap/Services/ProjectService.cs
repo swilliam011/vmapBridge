@@ -1,13 +1,25 @@
 using VMap.Domain;
+using VMap.Persistence;
 
 namespace VMap.Services;
 
-/// <summary>Owns the open project. Opening builds a new Project and swaps it in only on success.</summary>
-public sealed class ProjectService
+public enum Store { Pins, Areas, Paths }
+
+/// <summary>
+/// Owns the open project and every write to it (docs §3 ProjectService). Saves are routed
+/// per store (pins → xlsx, areas → areas.json, paths → paths.json). A write that fails
+/// (a locked file, a changed-on-disk refusal) leaves that store <b>pending</b>: the edit is
+/// kept in memory and retried by <see cref="RetryPending"/>, so nothing typed is lost.
+/// </summary>
+public sealed class ProjectService(BackupService backups, LogService log)
 {
+    private readonly HashSet<Store> _pending = [];
+
     public Project? Current { get; private set; }
 
     public event Action? ProjectChanged;
+
+    public bool HasPending => _pending.Count > 0;
 
     /// <summary>
     /// Loads <paramref name="xlsxPath"/> off the UI thread. On failure the current project
@@ -26,7 +38,59 @@ public sealed class ProjectService
             return $"{Path.GetFileName(xlsxPath)}: {ex.Message}";
         }
         Current = loaded;
+        _pending.Clear();
         ProjectChanged?.Invoke();
         return null;
+    }
+
+    /// <summary>
+    /// New List: writes a header-only workbook (replacing any file the user chose to
+    /// overwrite in the save dialog) and creates the sidecar with images\ at once.
+    /// </summary>
+    public static SaveFailure? CreateEmpty(string xlsxPath)
+    {
+        try
+        {
+            AtomicFile.WriteAllBytes(xlsxPath, XlsxStore.Serialize([]));
+            new ProjectLocator(xlsxPath).EnsureCreated();
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new SaveFailure($"Save failed: {Path.GetFileName(xlsxPath)}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Writes one store. Backs the project up first, once per session.</summary>
+    public SaveFailure? Save(Store store)
+    {
+        var p = Current;
+        if (p is null) return new SaveFailure("No project open.");
+        try
+        {
+            backups.EnsureSessionBackup(p.Files, DateTime.Now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Log($"Backup failed: {ex.Message}");
+        }
+        var failure = store switch
+        {
+            Store.Pins => p.Xlsx.Save(p.Pins),
+            Store.Areas => p.AreasStore.Save(p.Areas),
+            _ => p.PathsStore.Save(p.Paths)
+        };
+        if (failure is null) _pending.Remove(store);
+        else _pending.Add(store);
+        return failure;
+    }
+
+    /// <summary>Retries every store whose last write failed; returns the first failure left.</summary>
+    public SaveFailure? RetryPending()
+    {
+        SaveFailure? first = null;
+        foreach (var s in _pending.ToList())
+            first ??= Save(s);
+        return first;
     }
 }

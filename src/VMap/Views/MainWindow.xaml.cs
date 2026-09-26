@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 using VMap.Map;
 using VMap.Services;
@@ -58,6 +61,24 @@ public partial class MainWindow : Window
             _status.Set($"Map failed to start: {ex.Message}");
             _mapCore.TrySetException(ex);
         }
+    }
+
+    /// <summary>
+    /// Delete removes the selection (with the confirm), except while typing in any text
+    /// box, including the read-only DEBUG log. When the map has focus the page relays the
+    /// key itself (DELETE_SELECTED), so it is ignored here to avoid asking twice (cs:2228-2244).
+    /// </summary>
+    internal void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete) return;
+        if (Keyboard.FocusedElement is TextBox) return;
+        if (MapControl.IsKeyboardFocusWithin) return;
+        if (ViewModel.DeleteSelected()) e.Handled = true;
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!ViewModel.ConfirmLeave()) e.Cancel = true;
     }
 
     private void AppendLog(string line)

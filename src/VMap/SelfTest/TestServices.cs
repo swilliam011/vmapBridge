@@ -1,0 +1,40 @@
+using VMap.Services;
+
+namespace VMap.SelfTest;
+
+/// <summary>Scripted dialog answers for selftests; records everything that was asked.</summary>
+public sealed class TestDialogService : IDialogService
+{
+    public Queue<string?> OpenAnswers { get; } = new();
+    public Queue<string?> SaveAnswers { get; } = new();
+    public Queue<bool> ConfirmAnswers { get; } = new();
+    public List<string> Asked { get; } = [];
+    public List<string> Informed { get; } = [];
+    public List<string> Urls { get; } = [];
+
+    public string? OpenXlsx(string? initialFolder) => OpenAnswers.Count > 0 ? OpenAnswers.Dequeue() : null;
+
+    public string? SaveXlsx(string? initialFolder, string defaultName)
+    {
+        Asked.Add("save:" + defaultName);
+        return SaveAnswers.Count > 0 ? SaveAnswers.Dequeue() : null;
+    }
+
+    /// <summary>Yes unless an answer was queued.</summary>
+    public bool Confirm(string text, string caption)
+    {
+        Asked.Add($"{caption}: {text}");
+        return ConfirmAnswers.Count == 0 || ConfirmAnswers.Dequeue();
+    }
+
+    public void Inform(string text, string caption) => Informed.Add($"{caption}: {text}");
+
+    public void OpenUrl(string url) => Urls.Add(url);
+}
+
+public sealed class TestClipboardService : IClipboardService
+{
+    public string? Text { get; set; }
+    public string? GetText() => Text;
+    public void SetText(string text) => Text = text;
+}

@@ -33,6 +33,8 @@ public sealed class SelfTestContext
     public required AppOptions Options { get; init; }
     public required string OutDir { get; init; }
     public required SelfTestReport Report { get; init; }
+    public required TestDialogService Dialogs { get; init; }
+    public required TestClipboardService Clipboard { get; init; }
 
     public void Check(string name, bool pass, string detail = "") => Report.Checks.Add(new SelfTestCheck(name, pass, detail));
 

@@ -9,8 +9,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M0 | Skeleton + keyless map | **DONE** (selftest PASS on ofm-liberty and osm) | 26/09/2026 |
 | M1 | Data layer and compatibility tests | **DONE** (76 tests green) | 26/09/2026 |
 | M2 | Read-only project view | **DONE** (m2-view PASS: TH 16/16, CH 22/22) | 26/09/2026 |
-| M3 | Pin editing and persistence | next | |
-| M4 | Areas | | |
+| M3 | Pin editing and persistence | **DONE** (m3-edit PASS 20/20 in en-GB and de-DE) | 26/09/2026 |
+| M4 | Areas | next | |
 | M5 | Paths | | |
 | M6 | Images | | |
 | M7 | CSV import | | |
@@ -121,6 +121,35 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 - **CH: 22/22.** 8 pins, 8 areas, a 1-path of 8 nodes. The ring is on PN1 after a line click and moves with the list.
 - **Screenshots** (`.sandbox\selftest\m2-view-*\*.png`) checked by eye: the path spectrum and outlines, the areas, the PATH sidebar with Copy Pin, and the Score-coloured town halls with list thumbnails.
 - **Regression.** 76 unit tests and the M0 selftest still pass.
+
+## M3: what was built
+
+- **`ProjectService`.** Routes writes per store (`Save(Store)`) and makes the once-per-session backup first.
+  - **Pending stores:** a write that fails (locked, or changed on disk) keeps the edit in memory, marks that store pending, and `RetryPending` writes it on the next switch, save or leave.
+  - `CreateEmpty` writes a header-only workbook, then creates `X_data\images\`.
+- **`EditorViewModel`.**
+  - Per-field baseline and `IsDirty`; `LoadCount` exists for the tests.
+  - `ApplyTo` follows cs:1429-1435. Text fields always apply. Coordinates apply only when both parts parse (invariant first, then the current culture, within range, `()`/`[]` stripped, first two parts used); otherwise the stored values are kept, the field is reset to them and the error goes to the status line. A sight field without a comma clears the sight to 0,0.
+  - `SetCoordinatesFromMove` re-baselines only the coordinates field (F-06; used from M4/M5).
+- **`MainViewModel.Editing.cs`.**
+  - Save.
+  - **Silent auto-save** in `Select` before every switch, with a retry of pending stores.
+  - `ConfirmLeave` for window close and project switch: if the save fails, the first attempt is refused with "Save failed: …" and the second asks "Close without saving?".
+  - New List, New Item here (ID is max+1 over pins **and** image names), and Delete (confirm "Delete this pin?"; images go to `_deleted\` unless another pin shares the ID).
+  - The P paste buttons: junk changes nothing.
+  - Get GPS: 7 dp invariant to the clipboard.
+  - Open in Google Maps with the **current** coordinates.
+- **Window.** The Delete key is ignored in any TextBox and when the map has focus (the page relays it). `Closing` goes through `ConfirmLeave`, and the buttons are bound to commands.
+- **Services.** `IDialogService` gained Save, Confirm, Inform and OpenUrl, and `IClipboardService` retries a busy clipboard. **Selftests use `TestDialogService` and `TestClipboardService`**, so they never show dialogs or touch the user's clipboard, and a temp `settings.json`.
+- **Selftest `m3-edit`.** On a fresh TH sandbox. Every expectation is read back from disk.
+
+## M3: results (26/09/2026)
+
+- **Selftests.** `m3-edit` passes 20/20 in both en-GB and de-DE.
+  - The new pin got ID **44**: TH has an image for a deleted pin 43, and the image-aware allocator skipped that ID.
+  - The locked-xlsx path, the pending retry and both leave-refusal steps were exercised.
+- **Unit tests.** 89 green, including 13 new EditorTests.
+- **Regression.** M0 and M2 (TH, CH) still pass.
 
 ## Deviations from the plan
 
