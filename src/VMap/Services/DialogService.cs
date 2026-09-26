@@ -57,6 +57,9 @@ public interface IClipboardService
 {
     string? GetText();
     void SetText(string text);
+
+    /// <summary>An image to paste: a PNG, a copied file, a (flattened) bitmap, or a URL in text.</summary>
+    Imaging.ImageInput? GetImage();
 }
 
 public sealed class ClipboardService : IClipboardService
@@ -75,4 +78,6 @@ public sealed class ClipboardService : IClipboardService
     public string? GetText() => Retry(() => Clipboard.ContainsText() ? Clipboard.GetText() : null);
 
     public void SetText(string text) => Retry(() => { Clipboard.SetDataObject(text, copy: true); return true; });
+
+    public Imaging.ImageInput? GetImage() => Retry(() => Clipboard.GetDataObject() is { } d ? Imaging.ImageInputReader.ReadClipboard(d) : null);
 }

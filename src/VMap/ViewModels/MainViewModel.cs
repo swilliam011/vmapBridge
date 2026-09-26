@@ -309,6 +309,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsPathMode));
         OnPropertyChanged(nameof(SidebarHeader));
+        OnPropertyChanged(nameof(CanTakeImages));
+        FetchImageCommand.NotifyCanExecuteChanged();
+        FetchAllMissingCommand.NotifyCanExecuteChanged();
     }
 
     private void SyncLists()

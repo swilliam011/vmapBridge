@@ -27,7 +27,8 @@ $runs = @(
     @('m3-edit', 'TH', @('--culture', 'de-DE')),
     @('m4-areas', 'CH', @()),
     @('m5-paths', 'BOE', @()),
-    @('m5-paths', 'CH', @())
+    @('m5-paths', 'CH', @()),
+    @('m6-images', 'TH', @())
 )
 
 $failed = 0

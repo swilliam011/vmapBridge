@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Wpf;
+using VMap.Imaging;
 using Microsoft.Web.WebView2.Core;
 using VMap.Map;
 using VMap.Services;
@@ -9,7 +12,7 @@ using VMap.ViewModels;
 
 namespace VMap.Views;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IImageHost
 {
     private readonly WebViewFactory _factory;
     private readonly MapBridge _bridge;
@@ -44,6 +47,7 @@ public partial class MainWindow : Window
             if (PathNodeList.SelectedItem is not null) PathNodeList.ScrollIntoView(PathNodeList.SelectedItem);
         };
 
+        viewModel.ImageHost = this;
         Loaded += OnLoaded;
     }
 
@@ -53,6 +57,7 @@ public partial class MainWindow : Window
         {
             var core = await _factory.InitializeAsync(MapControl, WebViewKind.Map);
             _bridge.Attach(core);
+            if (_factory.BrowserUserAgent is { } ua) ImageDownloader.UseUserAgent(ua);
             core.Navigate(WebViewFactory.PageUri("map.html").ToString());
             _mapCore.TrySetResult(core);
         }
@@ -79,6 +84,135 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (!ViewModel.ConfirmLeave()) e.Cancel = true;
+    }
+
+    // ── Images: drop zone, Delete Image, fetch capture slot, search popup ─────
+
+    private static readonly Brush DropBorder = Frozen(new SolidColorBrush(Color.FromRgb(39, 174, 96)));
+    private static readonly Brush DropFill = Frozen(new SolidColorBrush(Color.FromArgb(20, 39, 174, 96)));
+
+    private static Brush Frozen(Brush b)
+    {
+        b.Freeze();
+        return b;
+    }
+
+    private void ImageDropZone_DragOver(object sender, DragEventArgs e)
+    {
+        bool ok = ViewModel.CanTakeImages && ImageInputReader.ReadDrop(e.Data) is not null;
+        e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+        ImageDropZone.BorderBrush = ok ? DropBorder : Brushes.Transparent;
+        ImageDropZone.Background = ok ? DropFill : Brushes.Transparent;
+    }
+
+    private void ImageDropZone_DragLeave(object sender, DragEventArgs e)
+    {
+        ImageDropZone.BorderBrush = Brushes.Transparent;
+        ImageDropZone.Background = Brushes.Transparent;
+    }
+
+    private async void ImageDropZone_Drop(object sender, DragEventArgs e)
+    {
+        ImageDropZone_DragLeave(sender, e);
+        try
+        {
+            await ViewModel.DropImageAsync(e.Data);
+        }
+        catch (Exception ex)
+        {
+            _status.Set($"Image not saved: {ex.Message}");
+        }
+    }
+
+    private async void DeleteImage_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ViewModel.DeleteImageAsync();
+        }
+        catch (Exception ex)
+        {
+            _status.Set($"Image not deleted: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The Fetch Image capture (videoMap cs:952-1016). A WebView2 goes into the drop-zone
+    /// slot at a FIXED 544x740 device pixels (the size every one of the user's fetched
+    /// images was cut from), loads the search, waits the old 2 s (plus up to 10 s more if
+    /// the navigation has not completed), and is screenshotted. The slot is always restored.
+    /// </summary>
+    public async Task<byte[]?> CaptureSearchPageAsync(string url)
+    {
+        var toDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+        var view = new WebView2
+        {
+            Width = FetchCrop.CaptureWidth / toDevice.M11,
+            Height = FetchCrop.CaptureHeight / toDevice.M22,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var previous = ImageDropZone.Child;
+        ImageDropZone.Child = view;
+        try
+        {
+            var core = await _factory.InitializeAsync(view, WebViewKind.Fetch);
+            var navigated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            core.NavigationCompleted += (_, _) => navigated.TrySetResult();
+            core.Navigate(url);
+            await Task.Delay(2000);
+            if (!navigated.Task.IsCompleted) await Task.WhenAny(navigated.Task, Task.Delay(10000));
+            using var ms = new MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
+            return ms.ToArray();
+        }
+        finally
+        {
+            ImageDropZone.Child = previous;
+            view.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The search popup (videoMap cs:546-576): a separate, non-modal window titled
+    /// "Search: {term}", 90% of the map width and of the window height, centred on the
+    /// map. Sized in DIPs from the map control itself (videoMap mixed pixels and DIPs).
+    /// Images are dragged out of it by the browser's own drag, which the drop zone reads.
+    /// </summary>
+    public void ShowSearchPopup(string term, string url)
+    {
+        var fromDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        Point mapTopLeft = fromDevice.Transform(MapControl.PointToScreen(new Point(0, 0)));
+        double w = MapControl.ActualWidth * 0.9, h = ActualHeight * 0.9;
+        var view = new WebView2();
+        var popup = new Window
+        {
+            Title = "Search: " + term,
+            Width = w,
+            Height = h,
+            Left = mapTopLeft.X + MapControl.ActualWidth / 2 - w / 2,
+            Top = mapTopLeft.Y + MapControl.ActualHeight / 2 - h / 2,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Content = view
+        };
+        popup.Closed += (_, _) => view.Dispose();
+        popup.Show();
+        _ = OpenPopupAsync(view, url);
+    }
+
+    private async Task OpenPopupAsync(WebView2 view, string url)
+    {
+        try
+        {
+            var core = await _factory.InitializeAsync(view, WebViewKind.Popup);
+            core.Navigate(url);
+        }
+        catch (Exception ex)
+        {
+            _status.Set($"Search window failed: {ex.Message}");
+        }
     }
 
     private void AppendLog(string line)

@@ -388,6 +388,7 @@
                                    Foreground="#2980b9"/>
                         <DockPanel>
                             <Button x:Name="BtnSearchImage"
+                                    Command="{Binding SearchImagesCommand}"
                                     Style="{StaticResource IconButton}"
                                     Content="🔍"
                                     Background="#2980b9"/>
@@ -433,6 +434,7 @@
                         <DockPanel DockPanel.Dock="Top"
                                    Margin="0,0,0,4">
                             <Button x:Name="BtnPasteImage"
+                                    Command="{Binding PasteImageCommand}"
                                     Content="P"
                                     Width="22"
                                     Height="22"
@@ -449,7 +451,8 @@
                                 </Button.Resources>
                             </Button>
                             <Button x:Name="BtnFetchAll"
-                                    Content="Fetch All Missing"
+                                    Command="{Binding FetchAllMissingCommand}"
+                                    Content="{Binding FetchAllText}"
                                     Height="22"
                                     Padding="6,0"
                                     Margin="0,0,4,0"
@@ -467,6 +470,7 @@
                                 </Button.Resources>
                             </Button>
                             <Button x:Name="BtnFetchImage"
+                                    Command="{Binding FetchImageCommand}"
                                     Content="Fetch Image"
                                     Height="22"
                                     Padding="6,0"
@@ -494,6 +498,10 @@
                              capture WebView2 in here as the Child. -->
                         <Border x:Name="ImageDropZone"
                                 AllowDrop="True"
+                                DragOver="ImageDropZone_DragOver"
+                                DragEnter="ImageDropZone_DragOver"
+                                DragLeave="ImageDropZone_DragLeave"
+                                Drop="ImageDropZone_Drop"
                                 BorderThickness="2"
                                 BorderBrush="Transparent"
                                 CornerRadius="4">
@@ -519,6 +527,7 @@
                                                 <Border.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="Delete Image"
+                                                                  Click="DeleteImage_Click"
                                                                   Foreground="Red"/>
                                                     </ContextMenu>
                                                 </Border.ContextMenu>

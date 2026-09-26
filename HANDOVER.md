@@ -12,8 +12,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M3 | Pin editing and persistence | **DONE** (m3-edit PASS 20/20 in en-GB and de-DE) | 26/09/2026 |
 | M4 | Areas | **DONE** (m4-areas PASS 12/12) | 26/09/2026 |
 | M5 | Paths | **DONE** (m5-paths PASS 14/14 on BOE and CH) | 26/09/2026 |
-| M6 | Images | next | |
-| M7 | CSV import | | |
+| M6 | Images | **DONE** (m6-images PASS 13/13) | 26/09/2026 |
+| M7 | CSV import | next | |
 | M8 | Export (auto) + capture infrastructure | | |
 | M9 | Export (manual snip) | | |
 | M10 | Area Search window | | |
@@ -200,6 +200,46 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 - **Screenshot** checked by eye: `path-render.png` shows the spectrum, the content-scaled pins and the route dots.
 - **Full suite.** 9 runs pass (140 checks), and there are 89 unit tests.
 
+## M6: what was built
+
+- **`Imaging\ImageCodec`.**
+  - `Decode` applies EXIF orientation and **detaches** into a frozen Bgra32 pixel buffer, which is safe on any thread (see the traps).
+  - `Flatten` drops alpha for clipboard DIBs.
+  - `FetchCrop` is videoMap's crop verbatim: (0, 170, 401) at 544×740.
+- **`Imaging\ImageInputs`.**
+  - `ImageInputReader.ReadDrop` tries UniformResourceLocator(W), then text, then HTML `<img src>`, then a local file, then virtual-file FileContents.
+  - `ReadClipboard` tries PNG, then a file, then a flattened DIB, then a URL in text.
+  - `ImageDownloader` has one shared HttpClient with the browser's own UA and a DuckDuckGo referer. `data:` URIs decode locally, base64 or percent-encoded ('+' kept).
+- **`MainViewModel.Images.cs`.**
+  - Drop and paste are fixed to the item **selected at the gesture** (F-16). They save through `ImageStore.SaveSquare`, then refresh the thumbnail and panel.
+  - Delete Image moves the displayed file to `_deleted\` with no confirm. The search button uses the Search field only.
+  - **Fetch Image** is videoMap's mechanic unchanged, except that a blank capture is never saved: the term is Search else Title, `lookedat.txt` is written every time, and the command is off for areas and path nodes.
+  - **Fetch All Missing** selects each pin in turn. The button reads "Stop" and stops after the current pin.
+  - `FetchUrl` lets selftests point fetches elsewhere.
+- **`MainWindow` (`IImageHost`).**
+  - The fetch capture view goes into the drop-zone slot at a **fixed 544×740 device px**. It waits 2 s after navigating, plus up to 10 s more for NavigationCompleted, captures, and always restores the slot.
+  - The search popup is titled "Search: {term}", 90% of the map width and of the window height, centred on the map, sized in DIPs from the map control.
+  - Drop-zone highlight #27AE60, and the Delete Image menu.
+- **`WebViewFactory.BrowserUserAgent`** feeds the downloader.
+
+## M6: results (26/09/2026)
+
+- **`m6-images` on TH: 13/13.**
+  - A dropped 800×600 file became 600×600, with the old image in `_deleted\`.
+  - Base64 and percent-encoded `data:` URIs both saved.
+  - A 2 s URL download landed on the pin selected at the drop, after the selection had moved on.
+  - A PNG paste worked, and a DIB paste had mean brightness 127 (not black).
+  - **Live DuckDuckGo fetch: 544×740 capture, crop (0,170,401), saved 401×401**, the same framing as the user's 134 old fetches.
+  - The Title fallback, the no-term skip, the blank-page case (image kept) and the disabled states all passed.
+  - Fetch All Missing selected each missing pin in order after saving edits, and Stop left exactly one pin tried.
+  - The search popup has the right title, owner, 90% width and DuckDuckGo URL.
+- **Checked by eye:** `fetch.png` shows the same thumbnail-overview look as the old `74A827F1\1_20260718080809.png`. The row of related-search chips DuckDuckGo adds for some queries shifts the framing by content, as it did before.
+- **Unit tests.** 99 green, including 10 new ImagingTests. The full suite of 10 runs passes.
+
+### Manual check for the user
+
+- **Drag from the search popup:** open 🔍 on a pin, drag a result image into the image box, and confirm it is saved. This needs Chromium's own drag-out, which can't be scripted from inside the app.
+
 ## Deviations from the plan
 
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
@@ -219,6 +259,10 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 7. **WPF already has `System.Windows.Media.PathGeometry`.** Don't name a domain class `PathGeometry` in a WPF project.
 8. **xunit v3 has `Assert.Skip`.** Real-data tests skip themselves when the old files are absent, and they copy inputs to temp first.
 9. **Python heredocs with `\N`** (for example `tools\New…`) in a normal string raise a unicode-escape error. Use raw strings or the Edit tool for Windows paths.
+
+10. **A WPF frame decoded off the UI thread keeps thread affinity even when frozen**, through its metadata, so encoding it on the UI thread throws "different thread owns it". Copy the pixels into `BitmapSource.Create(...)`, which `ImageCodec.Decode` does.
+11. **An AsyncRelayCommand that doubles as its own Stop button** needs `AllowConcurrentExecutions = true`, or the second click is disabled while it runs.
+12. **Bash heredocs die on some apostrophes and escapes in this harness.** Write the edit script with the Write tool and run it.
 
 ## Open items
 

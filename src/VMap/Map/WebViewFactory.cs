@@ -18,6 +18,9 @@ public sealed class WebViewFactory(AppOptions options, LogService log)
 
     private Task<CoreWebView2Environment>? _env;
 
+    /// <summary>The browser's own user agent (before VMap's suffix), for image downloads.</summary>
+    public string? BrowserUserAgent { get; private set; }
+
     /// <summary>Hosts seen by the selftest request filter (selftest only).</summary>
     public ConcurrentDictionary<string, int> RequestedHosts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -54,6 +57,7 @@ public sealed class WebViewFactory(AppOptions options, LogService log)
             s.AreBrowserAcceleratorKeysEnabled = false;
             s.AreDefaultContextMenusEnabled = false;
             s.IsZoomControlEnabled = false;
+            BrowserUserAgent ??= s.UserAgent;
             s.UserAgent = s.UserAgent + " VMap/1.0";
         }
 

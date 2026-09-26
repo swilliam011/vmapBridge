@@ -35,6 +35,11 @@ public sealed class TestDialogService : IDialogService
 public sealed class TestClipboardService : IClipboardService
 {
     public string? Text { get; set; }
+
+    /// <summary>What "the clipboard" holds for an image paste.</summary>
+    public System.Windows.IDataObject? Data { get; set; }
+
     public string? GetText() => Text;
     public void SetText(string text) => Text = text;
+    public Imaging.ImageInput? GetImage() => Data is null ? null : Imaging.ImageInputReader.ReadClipboard(Data);
 }
