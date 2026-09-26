@@ -177,8 +177,11 @@ public sealed partial class MainViewModel
             case Selection.Pin pin:
                 DeletePin(p, pin.Model);
                 return true;
+            case Selection.Area area:
+                DeleteArea(area.Model);
+                return true;
             default:
-                // Areas (M4) and path nodes (M5) arrive with their milestones.
+                // Path nodes arrive with M5.
                 return false;
         }
     }

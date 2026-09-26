@@ -543,6 +543,21 @@
         return true;
     });
     vmap.on('showSight', function (a) { showSight(a.lat, a.lng); return true; });
+
+    // Tests: point-in-area against the polygon as DRAWN (ray casting, x = lng, y = lat).
+    vmap.on('areaContains', function (a) {
+        var ar = areasById[a.id];
+        if (!ar) return null;
+        var poly = ar.polygon.getLatLngs()[0];
+        return (a.points || []).map(function (pt) {
+            var inside = false;
+            for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                var yi = poly[i].lat, xi = poly[i].lng, yj = poly[j].lat, xj = poly[j].lng;
+                if (((yi > pt.lat) !== (yj > pt.lat)) && (pt.lng < (xj - xi) * (pt.lat - yi) / (yj - yi) + xi)) inside = !inside;
+            }
+            return inside;
+        });
+    });
     vmap.on('setPastePinAvailable', function (a) { pastePinAvailable = !!a.available; return true; });
 
     // Test and diagnostics view of what is drawn.

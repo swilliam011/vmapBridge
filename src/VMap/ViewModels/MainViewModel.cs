@@ -245,6 +245,17 @@ public sealed partial class MainViewModel : ObservableObject
             case "OPEN_GOOGLE":
                 OpenGoogle(data.Str("kind"), data.Str("id"));
                 break;
+            case "CREATE_AREA":
+            case "CREATE_TL_AREA":
+                if (data.Num("lat") is { } alat && data.Num("lng") is { } alng) CreateArea(alat, alng, isTl: action == "CREATE_TL_AREA");
+                break;
+            case "AREA_MOVED":
+                if (data.Num("lat") is { } mlat && data.Num("lng") is { } mlng)
+                    MoveArea(data.Str("id"), mlat, mlng, data.TryGetProperty("corners", out var corners) ? corners : default);
+                break;
+            case "DELETE_AREA":
+                if (p.FindArea(data.Str("id")) is { } doomed) DeleteArea(doomed);
+                break;
         }
     }
 

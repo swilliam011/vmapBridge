@@ -10,8 +10,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M1 | Data layer and compatibility tests | **DONE** (76 tests green) | 26/09/2026 |
 | M2 | Read-only project view | **DONE** (m2-view PASS: TH 16/16, CH 22/22) | 26/09/2026 |
 | M3 | Pin editing and persistence | **DONE** (m3-edit PASS 20/20 in en-GB and de-DE) | 26/09/2026 |
-| M4 | Areas | next | |
-| M5 | Paths | | |
+| M4 | Areas | **DONE** (m4-areas PASS 12/12) | 26/09/2026 |
+| M5 | Paths | next | |
 | M6 | Images | | |
 | M7 | CSV import | | |
 | M8 | Export (auto) + capture infrastructure | | |
@@ -150,6 +150,28 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
   - The locked-xlsx path, the pending retry and both leave-refusal steps were exercised.
 - **Unit tests.** 89 green, including 13 new EditorTests.
 - **Regression.** M0 and M2 (TH, CH) still pass.
+
+## M4: what was built
+
+- **`MainViewModel.Areas.cs`.**
+  - `CreateArea` (Create Area / Create TL Area from the map or area menu). It auto-saves first. The ID is `A{max+1}` over areas and image names. The new area is "New Area" / "New TL Area", Score "1", SizeMeters 200, with the anchor at the click, and it is selected.
+  - `MoveArea` (AREA_MOVED). It stores the anchor and corner offsets; a missing offset reads as 0. It then **redraws from the model**, so the drawn quad equals the stored one. If the area is selected it re-baselines only the coordinates field (F-06).
+  - `DeleteArea`. From the menu there is no confirm; with Delete it asks "Delete this area?". Images move to `_deleted\`.
+  - `AreasLocked`: a poisoned `areas.json` refuses every area edit, and the page is re-pushed to undo any drag.
+- **Area field saves** go through `PersistSelected` (areas.json) and recolour by Score. Open in Google Maps for areas came with M3.
+- **`ProjectService.Save`.** A poisoned store's failure is no longer marked pending, so it isn't retried forever.
+- **`map-layers.js`.** The `areaContains` test hook checks points against the polygon **as drawn**.
+- **`tools\Run-Selftests.ps1`.** Runs every scenario on fresh fixture copies: `-Only <scenario>` runs one, and the exit code is 0 only if all pass.
+
+## M4: results (26/09/2026)
+
+- **`m4-areas` on CH: 12/12.**
+  - Key order is exactly SizeMeters, IsTL, Corners, ID, … IsRouteNode.
+  - The typed title survives a drag still dirty, then saves on the next switch with the corners kept.
+  - The drawn quad agrees with `AreaGeometry` on 50 points.
+  - TL areas are orange at Score 9 and show the TL grid.
+  - Menu delete doesn't ask; key delete asks. The area's image goes to `_deleted\`, and the other areas are byte-unchanged.
+- **Full suite** (`Run-Selftests.ps1`): all 7 runs pass (112 checks), and there are 89 unit tests.
 
 ## Deviations from the plan
 

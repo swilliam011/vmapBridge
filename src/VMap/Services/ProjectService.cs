@@ -80,7 +80,13 @@ public sealed class ProjectService(BackupService backups, LogService log)
             Store.Areas => p.AreasStore.Save(p.Areas),
             _ => p.PathsStore.Save(p.Paths)
         };
-        if (failure is null) _pending.Remove(store);
+        bool poisoned = store switch
+        {
+            Store.Areas => p.AreasStore.IsPoisoned,
+            Store.Paths => p.PathsStore.IsPoisoned,
+            _ => false
+        };
+        if (failure is null || poisoned) _pending.Remove(store);
         else _pending.Add(store);
         return failure;
     }
