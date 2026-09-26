@@ -145,6 +145,8 @@ public sealed partial class MainViewModel : ObservableObject
         var p = Project!;
         Selection = Selection.None;
         _leaveWarned = false;
+        _copiedNode = null;   // a copied pin belongs to the project it came from (F-19)
+        _copiedNodeSourceId = null;
         _syncingLists = true;
         try
         {
@@ -188,7 +190,7 @@ public sealed partial class MainViewModel : ObservableObject
         _map.PushPaths(p?.Paths ?? []);
         _map.PushSelection(Selection, recenter: false);
         _map.PushSight(Selection.Item);
-        _map.PushPastePinAvailable(false);
+        _map.PushPastePinAvailable(HasCopiedPin);
     }
 
     // ── Lists ───────────────────────────────────────────────────────────────
@@ -255,6 +257,29 @@ public sealed partial class MainViewModel : ObservableObject
                 break;
             case "DELETE_AREA":
                 if (p.FindArea(data.Str("id")) is { } doomed) DeleteArea(doomed);
+                break;
+            case "CREATE_PATH":
+                if (data.Num("lat") is { } plat && data.Num("lng") is { } plng) CreatePath(plat, plng);
+                break;
+            case "EXTEND_PATH":
+                ExtendPath(data.Str("pathId"), data.Str("nodeId"));
+                break;
+            case "INSERT_PATH_NODE":
+            case "INSERT_ROUTE_NODE":
+                if (data.Num("lat") is { } ilat && data.Num("lng") is { } ilng)
+                    InsertNode(data.Str("pathId"), ilat, ilng, data.Int("segIndex"), isRoute: action == "INSERT_ROUTE_NODE");
+                break;
+            case "PASTE_PATH_NODE":
+                if (data.Num("lat") is { } xlat && data.Num("lng") is { } xlng) PasteNode(data.Str("pathId"), xlat, xlng, data.Int("segIndex"));
+                break;
+            case "PATH_NODE_MOVED":
+                if (data.Num("lat") is { } nlat && data.Num("lng") is { } nlng) MoveNode(data.Str("pathId"), data.Str("nodeId"), nlat, nlng);
+                break;
+            case "DELETE_PATH":
+                if (p.FindPath(data.Str("pathId")) is { } doomedPath) DeletePath(doomedPath);
+                break;
+            case "DELETE_PATH_NODE":
+                if (p.FindPath(data.Str("pathId")) is { } dp && dp.Nodes.FirstOrDefault(n => n.ID == data.Str("nodeId")) is { } dn) DeleteNode(dp, dn);
                 break;
         }
     }

@@ -11,8 +11,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M2 | Read-only project view | **DONE** (m2-view PASS: TH 16/16, CH 22/22) | 26/09/2026 |
 | M3 | Pin editing and persistence | **DONE** (m3-edit PASS 20/20 in en-GB and de-DE) | 26/09/2026 |
 | M4 | Areas | **DONE** (m4-areas PASS 12/12) | 26/09/2026 |
-| M5 | Paths | next | |
-| M6 | Images | | |
+| M5 | Paths | **DONE** (m5-paths PASS 14/14 on BOE and CH) | 26/09/2026 |
+| M6 | Images | next | |
 | M7 | CSV import | | |
 | M8 | Export (auto) + capture infrastructure | | |
 | M9 | Export (manual snip) | | |
@@ -172,6 +172,33 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
   - TL areas are orange at Score 9 and show the TL grid.
   - Menu delete doesn't ask; key delete asks. The area's image goes to `_deleted\`, and the other areas are byte-unchanged.
 - **Full suite** (`Run-Selftests.ps1`): all 7 runs pass (112 checks), and there are 89 unit tests.
+
+## M5: what was built
+
+- **`MainViewModel.Paths.cs`.**
+  - **New Path.** "Path Start" goes at the click and "Path Point" 100 m away on a random bearing. It auto-saves first and is not selected (parity).
+  - **Extend Path.** Works from the ends only; a middle node gives the status fact. The new end is selected without a recentre.
+  - **Insert Pin / Add Route Node.** They go into the **segment the user right-clicked** (`segIndex`), with the nearest-segment rule only as a fallback (F-20), and the new node is selected.
+  - **Copy Pin / Paste Pin.** The copy includes `IsRouteNode` (F-19). A paste lands at the click with a new ID, gets `_NNN` image copies, and is selected. The latch clears on project switch.
+  - **PATH_NODE_MOVED.** Auto-saves the previous item, selects the node, saves, redraws from the model, and re-baselines only the coordinates.
+  - **Delete Pin.** A path left with 2 or fewer nodes is deleted whole. A selected node's selection moves to the node now in its place, without auto-saving the deleted node's form. An unrelated selection keeps its ring (F-21).
+  - **Delete Path.** No confirm. Node images move to `_deleted\` unless the ID is still in use.
+  - `PathsLocked`: a poisoned `paths.json` refuses every path edit.
+- **Delete key** on a node asks "Delete this path point?" or "Delete this route node?".
+- The Copy Pin button is bound.
+- **`Run-Selftests.ps1`** includes m5-paths on BOE and CH.
+
+## M5: results (26/09/2026)
+
+- **`m5-paths`: 14/14 on BOE and on CH.**
+  - The IDs came out as predicted: BOE got P2, PN13 and PN14; CH got PN9 and PN10.
+  - Both new paths are 100.00 m long.
+  - Insert with segIndex 2 landed at index 3 where the nearest segment was 0.
+  - A pasted route node kept its flag, and an image was copied as `_000`.
+  - The dirty pin was saved before the node drag.
+  - Drawn counts equal `paths.json`.
+- **Screenshot** checked by eye: `path-render.png` shows the spectrum, the content-scaled pins and the route dots.
+- **Full suite.** 9 runs pass (140 checks), and there are 89 unit tests.
 
 ## Deviations from the plan
 

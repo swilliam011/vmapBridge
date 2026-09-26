@@ -581,6 +581,7 @@
                 <StackPanel Grid.Row="2">
 
                     <Button x:Name="BtnCopyPin"
+                            Command="{Binding CopyPinCommand}"
                             Content="Copy Pin"
                             Visibility="{Binding IsPathMode, Converter={StaticResource BoolToVis}}"
                             Height="35"

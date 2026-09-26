@@ -180,8 +180,10 @@ public sealed partial class MainViewModel
             case Selection.Area area:
                 DeleteArea(area.Model);
                 return true;
+            case Selection.PathNode node:
+                DeleteNode(node.Path, node.Node);
+                return true;
             default:
-                // Path nodes arrive with M5.
                 return false;
         }
     }
