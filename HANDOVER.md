@@ -7,8 +7,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M | Name | State | Date |
 |---|---|---|---|
 | M0 | Skeleton + keyless map | **DONE** (selftest PASS on ofm-liberty and osm) | 26/09/2026 |
-| M1 | Data layer and compatibility tests | next | |
-| M2 | Read-only project view | | |
+| M1 | Data layer and compatibility tests | **DONE** (76 tests green) | 26/09/2026 |
+| M2 | Read-only project view | next | |
 | M3 | Pin editing and persistence | | |
 | M4 | Areas | | |
 | M5 | Paths | | |
@@ -60,7 +60,42 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 - **The host request filter sees MapLibre's worker requests.** `AddWebResourceRequestedFilter("*", All, All)` counted 79 tile requests. M12-2 can therefore block tiles through `WebResourceRequested`.
 - **User's screen.** 2560×1440 at 100% (dpr 1). The map viewport is 1707×1369 CSS px and the editor column 569 px. That fits the old Fetch view of 544×740 px (the editor column minus margins).
 
+## M1: what was built
+
+- **`Models\LocationData.cs`.** `LocationData`, `AreaData`, `AreaCorners`, `CornerOffset` and `PathData`, with videoMap's shapes and explicit `[JsonPropertyOrder]`. The area's own fields come first, as the old files have them. `Thumbnail` is no longer on the model; it moves to the view models in M2.
+- **`Persistence\ProjectLocator`.** Gives the sidecar layout `<dir>\<name>_data\` with `images\`, `images\_deleted\`, `_backups\`, `areas.json`, `paths.json` and `lookedat.txt`. There is no hashing.
+- **`Persistence\XlsxStore`.** videoMap's exact layout. It reads shared, by position and relative to the used range. Number columns are read tolerantly: blank is 0, text is parsed invariant then with the current culture, otherwise 0 with a warning. An empty sheet gives 0 pins.
+  - The write goes through `SaveAs(MemoryStream)`, then `AtomicFile`. A locked file gives "Save failed: X is locked.". A file changed on disk gives "X changed on disk; not saved.".
+- **`Persistence\JsonListStore<T>`.** A file that fails to parse **poisons** the store, and saves are then refused. It also has the changed-on-disk guard. `FileFingerprint` is size plus SHA-256.
+- **`Persistence\BackupService`.** Makes one backup set per project per session in `_backups\<yyyyMMdd-HHmmss>\` and keeps the newest 20. It also has `PreserveUnreadable`.
+- **`Imaging\ImageStore`.** Uses the strict name regex, with the oldest file (ordinal) winning.
+  - `SaveSquare` crops at source pixels, writes the PNG atomically, then moves the older files to `_deleted\`.
+  - `MoveAllToDeleted` handles clashes by appending `.n`. `CopyImages` writes `_NNN` copies.
+  - `LookedAtLog` is append-once with CRLF.
+- **`Domain\IdAllocator`.** max+1 for pins, `A`, `P` and `PN`, and it also counts IDs found in image file names.
+- **`Domain\Geometry.cs`.**
+  - `AreaGeometry`: corners and point-in-area, using the unified legacy-size rule.
+  - `PathMath`: 100 m offset, distance to segment and nearest segment.
+- **`Domain\CsvParser`.** RFC 4180 plus the old leniencies. Blank records are skipped, every field is trimmed including outside quotes, quoted headers are matched case-insensitively with the last duplicate winning, LF/CRLF/CR are all accepted, the BOM is ignored, and numbers are parsed invariant then with the current culture.
+- **`tools\New-VMapSandbox.ps1`.** Has three modes: `-Xlsx … -Name … [-Freeze] [-Golden …]` converts an old project into the new layout, `-Fixture … -Name …` makes a fresh working copy, and `-KeyOnly` prints the old key. It only ever clears folders inside `.sandbox`.
+
+## M1: results (26/09/2026)
+
+- **Frozen fixtures** in `.sandbox\fixtures`:
+  - CH is churches: areas and paths, plus the golden `New Path.docx`.
+  - BOE has paths plus its golden docx.
+  - TH has 43 images.
+  - Each has a `manifest.json` with SHA-256 hashes. The source files' timestamps and sizes were checked unchanged after freezing.
+- **Tests: 76 green, 0 skipped.**
+  - Real JSON files: 24, of which **13 re-serialise byte-identical**, and 11 legacy files keep every original value and gain only the missing keys. No area has `SizeMeters <= 0`.
+  - All 15 real xlsx files load, round-trip field-equal and keep the layout.
+  - Geometry agrees with both old point-in-area functions and the old DistanceToSegment on 10,000 random cases.
+  - The real Town Halls `data.csv` parses identically to the old parser.
+- **M0 selftest.** It still passes (11/11).
+
 ## Deviations from the plan
+
+- **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
 
 - **The M0 selftest adds a "settled" check.** A second capture 700 ms after `whenIdle` must match the first to within 0.5% of pixels. This check is what caught the fade trap below.
 - **The z2 world shot on raster providers** records its colour count as a fact rather than a check. OSM world tiles are 8-bit paletted (about 140 colours). The plan's raster acceptance is the z16 check, which passes.
@@ -73,6 +108,10 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 4. **`LibraryImport` needs `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`.**
 5. **A Leaflet raster layer is "not loading" before its tiles finish the 200 ms fade-in.** Captures taken then come out washed out. Idle requires `!isLoading()` **and** `tile.active` for every current tile.
 6. **MapLibre fades labels (about 300 ms) after `areTilesLoaded()`.** Vector idle also requires that MapLibre's `idle` event has fired after the last `render` event, as well as the forced GL sync (the plugin's 32 ms throttled move sync).
+
+7. **WPF already has `System.Windows.Media.PathGeometry`.** Don't name a domain class `PathGeometry` in a WPF project.
+8. **xunit v3 has `Assert.Skip`.** Real-data tests skip themselves when the old files are absent, and they copy inputs to temp first.
+9. **Python heredocs with `\N`** (for example `tools\New…`) in a normal string raise a unicode-escape error. Use raw strings or the Edit tool for Windows paths.
 
 ## Open items
 
