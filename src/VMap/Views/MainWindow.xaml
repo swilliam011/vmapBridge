@@ -75,7 +75,8 @@
         <Border Grid.Column="0"
                 Background="White"
                 BorderBrush="#DDD"
-                BorderThickness="0,0,1,0">
+                BorderThickness="0,0,1,0"
+                IsEnabled="{Binding IsNotExporting}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -229,7 +230,8 @@
         <Border Grid.Column="2"
                 Background="White"
                 BorderBrush="#DDD"
-                BorderThickness="1,0,0,0">
+                BorderThickness="1,0,0,0"
+                IsEnabled="{Binding IsNotExporting}">
             <Grid>
                 <!-- Row 0 (*): the form, in its own ScrollViewer, so a long wrapping
                      DESCRIPTION scrolls instead of starving the image row (the old
@@ -620,6 +622,7 @@
                                 Margin="0,0,3,0"/>
                         <Button Grid.Column="1"
                                 x:Name="BtnExport"
+                                Command="{Binding ExportPathCommand}"
                                 Content="Export Path"
                                 Height="45"
                                 Background="#2980b9"

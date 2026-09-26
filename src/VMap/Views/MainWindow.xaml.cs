@@ -12,7 +12,7 @@ using VMap.ViewModels;
 
 namespace VMap.Views;
 
-public partial class MainWindow : Window, IImageHost
+public partial class MainWindow : Window, IImageHost, Export.IMapCapture
 {
     private readonly WebViewFactory _factory;
     private readonly MapBridge _bridge;
@@ -26,7 +26,7 @@ public partial class MainWindow : Window, IImageHost
     public Task<CoreWebView2> MapCore => _mapCore.Task;
     private readonly TaskCompletionSource<CoreWebView2> _mapCore = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public MainWindow(MainViewModel viewModel, WebViewFactory factory, MapBridge bridge, MapSync sync, LogService log, StatusService status)
+    public MainWindow(MainViewModel viewModel, WebViewFactory factory, MapBridge bridge, MapSync sync, LogService log, StatusService status, Export.CaptureService captures)
     {
         InitializeComponent();
         ViewModel = viewModel;
@@ -48,6 +48,8 @@ public partial class MainWindow : Window, IImageHost
         };
 
         viewModel.ImageHost = this;
+        captures.Window = this;
+        viewModel.Captures = captures;
         Loaded += OnLoaded;
     }
 
@@ -213,6 +215,22 @@ public partial class MainWindow : Window, IImageHost
         {
             _status.Set($"Search window failed: {ex.Message}");
         }
+    }
+
+    // ── Export captures (IMapCapture) ─────────────────────────────────────
+
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
+        Activate();
+    }
+
+    public async Task<byte[]> CaptureMapPngAsync()
+    {
+        var core = await MapCore;
+        using var ms = new MemoryStream();
+        await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
+        return ms.ToArray();
     }
 
     private void AppendLog(string line)

@@ -9,7 +9,7 @@ namespace VMap.ViewModels;
 // Import CSV (docs §6 A-12..A-15; videoMap cs:2081-2141).
 public sealed partial class MainViewModel
 {
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private async Task ImportCsv()
     {
         switch (_dialogs.Choose("Import CSV", "File", "Clipboard"))

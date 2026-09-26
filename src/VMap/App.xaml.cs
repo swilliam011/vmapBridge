@@ -55,6 +55,7 @@ public partial class App : Application
             sc.AddSingleton<IDialogService, DialogService>();
             sc.AddSingleton<IClipboardService, ClipboardService>();
         }
+        sc.AddSingleton<Export.CaptureService>();
         sc.AddSingleton<MainViewModel>();
         sc.AddSingleton<MainWindow>();
         sc.AddSingleton<SelfTestRunner>();

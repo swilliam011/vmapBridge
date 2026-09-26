@@ -85,7 +85,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string ColorModeText => IsColorByScore ? "S" : "Y";
     public Brush ColorModeBrush => IsColorByScore ? ScoreModeBrush : YearModeBrush;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void ToggleColorMode()
     {
         IsColorByScore = !IsColorByScore;
@@ -102,7 +102,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial bool IsLoading { get; private set; }
     [ObservableProperty] public partial int LoadProgress { get; private set; }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private async Task LoadList()
     {
         if (!ConfirmLeave()) return;
@@ -217,7 +217,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void OnMapMessage(string action, JsonElement data)
     {
         var p = Project;
-        if (p is null) return;
+        if (p is null || IsExporting) return;
         switch (action)
         {
             case "SELECT":

@@ -544,6 +544,34 @@
     });
     vmap.on('showSight', function (a) { showSight(a.lat, a.lng); return true; });
 
+    // Export mode (docs §5.3): the sight circle and any menu must not appear in captures,
+    // and in automated captures nothing the user does may move or select anything. A
+    // transparent shield over the map takes every pointer event (it is invisible in the
+    // screenshot). Manual snips (allowPanZoom) keep pan and zoom but block selection/drags.
+    var exportMode = false, shield = null;
+    vmap.isExporting = function () { return exportMode; };
+    vmap.on('setExportMode', function (a) {
+        exportMode = !!a.on;
+        hideMenu();
+        if (exportMode) {
+            if (sightCircle) { map.removeLayer(sightCircle); sightCircle = null; }
+            if (!a.allowPanZoom && !shield) {
+                shield = document.createElement('div');
+                shield.id = 'export-shield';
+                shield.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:15000;background:transparent;';
+                ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel'].forEach(function (t) {
+                    shield.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); }, true);
+                });
+                document.body.appendChild(shield);
+            }
+            map.keyboard.disable();
+        } else {
+            if (shield) { shield.remove(); shield = null; }
+            map.keyboard.enable();
+        }
+        return true;
+    });
+
     // Tests: point-in-area against the polygon as DRAWN (ray casting, x = lng, y = lat).
     vmap.on('areaContains', function (a) {
         var ar = areasById[a.id];

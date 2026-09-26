@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
         return await SaveInputAsync(target, input);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private async Task PasteImage()
     {
         var target = CurrentImageTarget();
@@ -119,7 +119,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>The 🔍 button: the typed Search term only (no Title fallback, cs:548-549).</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void SearchImages()
     {
         string term = Editor.Search.Trim();
@@ -140,9 +140,9 @@ public sealed partial class MainViewModel
 
     public string FetchAllText => IsFetchingAll ? "Stop" : "Fetch All Missing";
 
-    private bool CanFetchImage() => Selection is Selection.Pin && !IsFetching;
+    private bool CanFetchImage() => Selection is Selection.Pin && !IsFetching && !IsExporting;
 
-    private bool CanFetchAll() => IsFetchingAll || (Project is not null && !IsFetching && Selection is Selection.NoneSelection or Selection.Pin);
+    private bool CanFetchAll() => IsFetchingAll || (Project is not null && !IsFetching && !IsExporting && Selection is Selection.NoneSelection or Selection.Pin);
 
     [RelayCommand(CanExecute = nameof(CanFetchImage))]
     private async Task FetchImage()

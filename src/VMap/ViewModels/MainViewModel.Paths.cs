@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
         Status.Set(failure?.Reason ?? $"Inserted {(isRoute ? "route node" : "node")} {node.ID} into {path.ID}.");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void CopyPin()
     {
         if (Selection is not Selection.PathNode pn) { Status.Set("No path pin selected."); return; }

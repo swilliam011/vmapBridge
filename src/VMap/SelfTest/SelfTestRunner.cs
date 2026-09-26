@@ -30,6 +30,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m5-paths"] = () => new Scenarios.M5PathsScenario(),
         ["m6-images"] = () => new Scenarios.M6ImagesScenario(),
         ["m7-csv"] = () => new Scenarios.M7CsvScenario(),
+        ["m8-export"] = () => new Scenarios.M8ExportScenario(),
     };
 
     public async Task<int> RunAsync()

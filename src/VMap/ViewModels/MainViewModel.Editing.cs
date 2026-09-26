@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
 
     // ── Save ────────────────────────────────────────────────────────────────
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void Save() => PersistSelected();
 
     /// <summary>
@@ -114,7 +114,7 @@ public sealed partial class MainViewModel
 
     // ── New List / project switch ───────────────────────────────────────────
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private async Task NewList()
     {
         if (!ConfirmLeave()) return;
@@ -155,14 +155,14 @@ public sealed partial class MainViewModel
 
     // ── Delete (B-50) ───────────────────────────────────────────────────────
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void Delete() => DeleteSelected();
 
     /// <summary>The Delete button and the Delete key (window or map): confirm, then remove.</summary>
     public bool DeleteSelected()
     {
         var p = Project;
-        if (p is null || Selection is Selection.NoneSelection) return false;
+        if (p is null || IsExporting || Selection is Selection.NoneSelection) return false;
         string what = Selection switch
         {
             Selection.Area => "this area",
@@ -215,10 +215,10 @@ public sealed partial class MainViewModel
 
     // ── Coordinate paste buttons (B-19, B-20) ───────────────────────────────
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void PasteCoordinates() => PasteInto(sight: false);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsNotExporting))]
     private void PasteSight() => PasteInto(sight: true);
 
     /// <summary>

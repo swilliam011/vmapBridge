@@ -14,8 +14,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M5 | Paths | **DONE** (m5-paths PASS 14/14 on BOE and CH) | 26/09/2026 |
 | M6 | Images | **DONE** (m6-images PASS 13/13) | 26/09/2026 |
 | M7 | CSV import | **DONE** (m7-csv PASS 8/8) | 26/09/2026 |
-| M8 | Export (auto) + capture infrastructure | next | |
-| M9 | Export (manual snip) | | |
+| M8 | Export (auto) + capture infrastructure | **DONE** (m8-export PASS: CH 10/10 incl. golden match, BOE 9/9) | 26/09/2026 |
+| M9 | Export (manual snip) | next | |
 | M10 | Area Search window | | |
 | M11 | Prompt Builder | | |
 | M12 | Basemap polish, packaging | | |
@@ -265,6 +265,51 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
   - The LLM-style CSV (blank lines, spaces after commas, apostrophes) gave exactly 2 rows with trimmed values.
   - Cancel changes nothing.
 - **Unit tests.** 102 green, including 3 CsvImportTests. The full suite of 11 runs passes (161 checks).
+
+## M8: what was built
+
+- **`Export\ExportPlan`** holds the old rules as plain data (cs:2380-2558, 2612-2712):
+  - Route nodes are left out.
+  - Pins inside TL areas get no appendix page.
+  - Every other pin follows the first node whose non-TL area contains it; the rest are orphans.
+  - A node's image row is the top 5 by Description length (stable), or the node's own first image.
+  - TL pages list their pins' first images in spreadsheet order.
+- **`Export\DocxWriter`** is a line-for-line port of cs:2428-2597 and 3260-3534: the same paragraphs, runs, tables and inline drawings, with no styles, settings or section properties. The differences:
+  - XML-invalid characters are stripped (F-53).
+  - The picture counter resets per document.
+  - It builds in memory, then the file is written atomically.
+  - `NodeCaptureEmu` stays 2,650,000 (7.36 cm), and the stale "≈2.65 cm" comment is corrected.
+- **`Export\ExportImaging`** encodes JPEG 80 **once** (F-51); screenshots are cropped as PNG. **`DocxSignature`** gives the structural fingerprint (`Of`) and the embedded JPEGs in order (`Media`).
+- **`Export\CaptureService`** (`IMapCapture` is implemented by `MainWindow`):
+  - `setExportMode` brings the window to front, hides the sight circle and menus, and adds a transparent input shield in auto mode.
+  - The cover fits every pin, node and area corner with 60 px padding (degenerate boxes widened by ±0.0015).
+  - Each node capture is `fitPoint` at the capture zoom (22) with the node ringed, then `whenIdle`, then a centred square of half the shorter side.
+  - It falls back to the old 1.4 s wait if the idle check itself fails.
+- **`MainViewModel.Export.cs`.**
+  - Guards: a path node must be selected, and there must be at least one **exportable** node (F-52).
+  - It auto-saves, then shows the "<title>.docx" dialog, then Manual / Auto / Cancel.
+  - **Every capture happens before the document is built.** The view is restored and the selection and sight re-pushed.
+  - A locked target keeps the captures and asks for another name (F-34).
+  - Status: "Export written: X" / "Export cancelled.".
+  - **`IsExporting`** turns off every main-window command, disables the left and right panels, and makes the view model ignore map gestures and Delete (F-48).
+- **`map-layers.js`** gained `setExportMode`.
+- **OpenXml.** `DocumentFormat.OpenXml 3.1.1` is referenced explicitly, the version ClosedXML 0.105 resolves.
+
+## M8: results (26/09/2026)
+
+- **churches: the export matches the user's real `New Path.docx` element for element, all 99 body elements**, including the cover's 5,580,000 × 4,475,114 EMU. The map view is the same 1707×1369 as the old app's. Node captures are 2,650,000 EMU and "New Path" sits alone on page 2.
+- **BOE's golden was later edited in Word** (it has styles.xml and rewritten paragraphs), so it gets the loose check: 10 node captures for 10 exportable nodes, titles in order, and both route nodes absent.
+- **Both runs checked:**
+  - While exporting, every command is off.
+  - The view is restored exactly.
+  - Captures are JPEG: the cover is 1707×1369 and the node captures are 684² squares.
+  - There's no sight in the captures (0.0% sight-yellow pixels, against 99% for a live-map control).
+  - A locked target re-prompts and writes to the second name.
+  - Two captures 150 m apart differ in 99.9% of pixels.
+  - A route-only path is refused before any dialog.
+- **One test rule changed on inspection.** A zoom-22 node capture inside an area is 97.5% area fill. That is correct output, so node captures are checked as "rendered" (more than 100 colours, top colour under 99%) rather than with the 90% rule.
+- **Unit tests: 104**, including the synthetic export: the top-5 row order, a 5×2 TL grid with 4 padding cells, a 3-column TL grid, the Appendix and orphan pages, the no-Year GPS line, the control character stripped, the route node absent, and FitWithinBox reproducing the golden cover size.
+- **Full suite.** 13 runs pass (180 checks).
 
 ## Deviations from the plan
 

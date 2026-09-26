@@ -10,11 +10,18 @@ public sealed class TestDialogService : IDialogService
     public Queue<bool> ConfirmAnswers { get; } = new();
     public Queue<string?> CsvAnswers { get; } = new();
     public Queue<int> ChoiceAnswers { get; } = new();
+    public Queue<string?> DocxAnswers { get; } = new();
     public List<string> Asked { get; } = [];
     public List<string> Informed { get; } = [];
     public List<string> Urls { get; } = [];
 
     public string? OpenXlsx(string? initialFolder) => OpenAnswers.Count > 0 ? OpenAnswers.Dequeue() : null;
+
+    public string? SaveDocx(string? initialFolder, string defaultName)
+    {
+        Asked.Add("save docx:" + defaultName);
+        return DocxAnswers.Count > 0 ? DocxAnswers.Dequeue() : null;
+    }
 
     public string? OpenCsv(string? initialFolder)
     {

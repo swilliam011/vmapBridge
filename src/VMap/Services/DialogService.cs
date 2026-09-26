@@ -11,6 +11,7 @@ public interface IDialogService
     string? OpenXlsx(string? initialFolder);
     string? SaveXlsx(string? initialFolder, string defaultName);
     string? OpenCsv(string? initialFolder);
+    string? SaveDocx(string? initialFolder, string defaultName);
 
     /// <summary>
     /// A choice between labelled buttons, with no explanatory body text (docs §2 decision 20).
@@ -50,6 +51,13 @@ public sealed class DialogService : IDialogService
     public string? OpenCsv(string? initialFolder)
     {
         var dlg = new OpenFileDialog { Filter = "CSV files (*.csv)|*.csv" };
+        if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
+    }
+
+    public string? SaveDocx(string? initialFolder, string defaultName)
+    {
+        var dlg = new SaveFileDialog { FileName = defaultName, DefaultExt = ".docx", Filter = "Word documents (*.docx)|*.docx|All files (*.*)|*.*" };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
     }
