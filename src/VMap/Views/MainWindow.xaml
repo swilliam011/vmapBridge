@@ -96,6 +96,7 @@
 
                 <Button Grid.Row="1"
                         x:Name="BtnSearch"
+                        Click="Search_Click"
                         Content="🔍 Search"
                         Height="38"
                         Background="#16a085"

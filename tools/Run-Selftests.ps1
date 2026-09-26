@@ -32,7 +32,8 @@ $runs = @(
     @('m7-csv', 'TH', @()),
     @('m8-export', 'CH', @()),
     @('m8-export', 'BOE', @()),
-    @('m9-snip', 'CH', @())
+    @('m9-snip', 'CH', @()),
+    @('m10-search', 'TH', @())
 )
 
 $failed = 0

@@ -16,8 +16,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M7 | CSV import | **DONE** (m7-csv PASS 8/8) | 26/09/2026 |
 | M8 | Export (auto) + capture infrastructure | **DONE** (m8-export PASS: CH 10/10 incl. golden match, BOE 9/9) | 26/09/2026 |
 | M9 | Export (manual snip) | **DONE** (m9-snip PASS 12/12) | 26/09/2026 |
-| M10 | Area Search window | next | |
-| M11 | Prompt Builder | | |
+| M10 | Area Search window | **DONE** (m10-search PASS 13/13) | 26/09/2026 |
+| M11 | Prompt Builder | next | |
 | M12 | Basemap polish, packaging | | |
 
 ## M0: what was built
@@ -370,8 +370,64 @@ Export Path → Manual on a real project, then:
 2. Start a right-drag, press Esc, then drag again. The first box should be discarded.
 3. A plain right-click should do nothing: no menu, and the snip stays armed.
 
+## M10: what was built
+
+- **`wwwroot\search\searchmap.html`** is videoMap's page copied verbatim. The diff against the original is only the plan's Appendix A strip list:
+  - Tooltips and placeholders removed, including the iframe's `title=`.
+  - `#emptyHint` and `.hintline` (and their CSS) removed; the list stays empty.
+  - The `#ql` placeholder removed; it shows an empty string when there is no query.
+  - "Copy Data (from clipboard JSON)" becomes "Copy Data", and the non-host status becomes "Query copied.".
+  - "Use “Import CSV” in the main app." is dropped from the converted status.
+  - `del.title` removed, and one JS comment reworded so the grep stays clean.
+  - The overpass-turbo macro offsets (`OT`) are **unchanged**.
+- **`Search\SearchHost`** is the host half (cs:3689-3943):
+  - `TryParse` accepts posted strings, objects, and a JSON string literal unwrapped once.
+  - COPY and READ_CLIPBOARD go through `IClipboardService`.
+  - MACRO_PASTE_RUN and MACRO_DATA_COPY are CDP clicks and Ctrl keys, with the same steps and gaps (120/60/180 and 250/120/60/150 ms), then `__onDataCopied`.
+  - Outcomes go to the page's console through `hostLog`.
+  - **In selftests the macros are recorded, not run.** No test sends input to overpass-turbo, and none can paste the user's real clipboard into it.
+- **`Views\SearchWindow`**: "Area Search", `#2c3e50`, min(1920×1290, 95% of the work area), centred on and owned by the main window, non-modal.
+  - Loads `https://vmap.example/search/searchmap.html` (C-33: the virtual host instead of the `%TEMP%` file).
+  - Reports the overpass-turbo frame's first navigation to the page console, and to the main log when it fails.
+  - Disposes its WebView on close.
+- **The "🔍 Search" button** opens the window and logs "Area Search opened.".
+
+## M10: results (26/09/2026)
+
+- **m10-search on TH: 13/13.**
+  - The window is 1920×1290 on this 2560×1392 work area, owned by the main window, on the vmap.example page, and overpass-turbo loads (its frame renders: 7,480 colours).
+  - `buildQuery` matches the plan's exact query, plus four more cases: no country, a name filter, `"` and `\` escaping, and a blank place giving no query.
+  - The page has no `[title]`/`[placeholder]` elements, `#ql` is empty, the button reads "Copy Data", and a grep over the shipped `wwwroot` (vendored libs excluded) finds none of the forbidden strings.
+  - **Overpass JSON → CSV, exactly:**
+    - The header and blank IDs.
+    - 7 dp coordinates.
+    - Quotes and commas escaped.
+    - A relation without a centre dropped.
+    - A nameless node titled `(place_of_worship)`.
+    - `start_date` "c.1033" → 1033.
+    - Import CSV (clipboard) then adds those 3 pins with every field intact.
+  - GeoJSON (polygon centroid and point) → CSV, exactly.
+  - Clipboard text that isn't JSON: "No JSON found on the clipboard." and the clipboard untouched.
+  - Paste and Run and Copy Data (clicked, dry-run) post their macros with every point inside the frame. Copy Data then converts.
+  - The host's lines reach the page's debug log. The Search button reuses the open window, and closing then reopening gives a fresh one.
+- **The macro targets against today's overpass-turbo** (`macro-targets.png` in the run folder):
+  - The editor and data-pane points land well inside their panes.
+  - **Run and the Data tab (`toolbarY: 42`) land on the last pixel row of those buttons.** Their centres are about 25 px below the frame top.
+  - It works, but with one pixel to spare. The offset is the user's calibration, so it is flagged, not changed.
+- **Unit tests: 123** (message parsing: strings, objects, string literals and rejects).
+- **Full suite:** 15 runs pass (205 checks).
+
+### Manual check for the user
+
+In Area Search, with a town such as Cambridge:
+1. Paste and Run: the query should be pasted into overpass-turbo **and run**.
+2. After the results arrive, Copy Data: the list should fill, and Import CSV (Clipboard) in the main window should add the pins.
+
+If step 1 pastes but doesn't run, the Run click is missing its button by that one pixel.
+
 ## Deviations from the plan
 
+- **One Area Search window at a time.** The Search button brings the open one forward instead of opening another.
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
 
 - **The M0 selftest adds a "settled" check.** A second capture 700 ms after `whenIdle` must match the first to within 0.5% of pixels. This check is what caught the fade trap below.

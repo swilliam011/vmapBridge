@@ -18,6 +18,9 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
     private readonly MapBridge _bridge;
     private readonly LogService _log;
     private readonly StatusService _status;
+    private readonly IClipboardService _clipboard;
+    private readonly AppOptions _options;
+    private SearchWindow? _search;
     private int _logLines;
 
     public MainViewModel ViewModel { get; }
@@ -26,7 +29,8 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
     public Task<CoreWebView2> MapCore => _mapCore.Task;
     private readonly TaskCompletionSource<CoreWebView2> _mapCore = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public MainWindow(MainViewModel viewModel, WebViewFactory factory, MapBridge bridge, MapSync sync, LogService log, StatusService status, Export.CaptureService captures)
+    public MainWindow(MainViewModel viewModel, WebViewFactory factory, MapBridge bridge, MapSync sync, LogService log, StatusService status,
+                      Export.CaptureService captures, IClipboardService clipboard, AppOptions options)
     {
         InitializeComponent();
         ViewModel = viewModel;
@@ -35,6 +39,8 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
         _bridge = bridge;
         _log = log;
         _status = status;
+        _clipboard = clipboard;
+        _options = options;
         _ = sync; // constructed for its READY subscription
 
         foreach (string line in log.Snapshot()) AppendLog(line);
@@ -87,6 +93,27 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
     {
         if (!ViewModel.ConfirmLeave()) e.Cancel = true;
         else _bridge.CancelSnip("the window is closing");   // docs §5.5
+    }
+
+    // ── Area Search (cs:3556-3569) ─────────────────────────────────────────────
+
+    private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
+
+    /// <summary>Opens Area Search, or brings the open one forward (one at a time).</summary>
+    internal SearchWindow OpenSearch()
+    {
+        if (_search is not null)
+        {
+            if (_search.WindowState == WindowState.Minimized) _search.WindowState = WindowState.Normal;
+            _search.Activate();
+            return _search;
+        }
+        var win = new SearchWindow(_factory, _clipboard, _log, _options) { Owner = this };
+        win.Closed += (_, _) => { if (ReferenceEquals(_search, win)) _search = null; };
+        _search = win;
+        win.Show();
+        _log.Log("Area Search opened.");
+        return win;
     }
 
     // ── Images: drop zone, Delete Image, fetch capture slot, search popup ─────

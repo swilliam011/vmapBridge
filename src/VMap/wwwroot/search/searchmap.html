@@ -1,0 +1,1689 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Area Search</title>
+    <style>
+        :root {
+            --bg: #2c3e50;
+            --panel: #34495e;
+            --panel2: #3d566e;
+            --accent: #3498db;
+            --accent2: #27ae60;
+            --danger: #e74c3c;
+            --text: #ecf0f1;
+            --muted: #9fb4c7;
+            --border: #46637f;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            height: 100%;
+            font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif;
+            color: var(--text);
+            background: var(--bg);
+        }
+
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* ── Search criteria bar (top row) ── */
+        #criteria {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+        }
+
+            #criteria .field {
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+            }
+
+            #criteria label {
+                font-size: 10px;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                color: var(--muted);
+            }
+
+            #criteria select,
+            #criteria input {
+                padding: 7px 9px;
+                border-radius: 6px;
+                border: 1px solid var(--border);
+                background: var(--panel2);
+                color: var(--text);
+                font-size: 13px;
+                min-width: 120px;
+            }
+
+            #criteria input {
+                min-width: 180px;
+            }
+
+        button {
+            font-family: inherit;
+        }
+
+            button.primary {
+                padding: 8px 16px;
+                border-radius: 6px;
+                border: 1px solid var(--accent);
+                background: var(--accent);
+                color: #fff;
+                font-weight: 600;
+                cursor: pointer;
+                font-size: 13px;
+                height: 34px;
+            }
+
+                button.primary:hover {
+                    filter: brightness(1.08);
+                }
+
+                button.primary:disabled {
+                    opacity: 0.5;
+                    cursor: not-allowed;
+                }
+
+            button.copy {
+                padding: 8px 16px;
+                border-radius: 6px;
+                border: 1px solid var(--accent2);
+                background: var(--accent2);
+                color: #fff;
+                font-weight: 700;
+                cursor: pointer;
+                font-size: 13px;
+                height: 34px;
+            }
+
+                button.copy:hover {
+                    filter: brightness(1.08);
+                }
+
+                button.copy:disabled {
+                    opacity: 0.5;
+                    cursor: not-allowed;
+                }
+
+        #status {
+            font-size: 12px;
+            color: var(--muted);
+            min-width: 160px;
+            max-width: 320px;
+        }
+
+            #status.err {
+                color: #e07b7b;
+            }
+
+            #status.ok {
+                color: #7be09a;
+            }
+
+        /* ── Body: overpass-turbo portal (left) + results sidebar (right) ── */
+        #body {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+        }
+
+        /* ── overpass-turbo portal ── */
+        #portalWrap {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            position: relative;
+            background: #1b2733;
+        }
+
+        #otFrame {
+            flex: 1;
+            border: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ── Discovered-items sidebar (right) ── */
+        #results {
+            width: 320px;
+            min-width: 320px;
+            background: var(--panel);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #resultsHead {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+            #resultsHead h2 {
+                margin: 0;
+                font-size: 13px;
+                letter-spacing: 0.3px;
+            }
+
+            #resultsHead .count {
+                font-size: 12px;
+                color: var(--accent2);
+                font-weight: 700;
+            }
+
+        #items {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--panel2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-bottom: 6px;
+        }
+
+            .item .info {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .item .title {
+                font-size: 13px;
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .item .sub {
+                font-size: 10px;
+                color: var(--muted);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .item .del {
+                flex: 0 0 auto;
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                border: none;
+                background: var(--danger);
+                color: #fff;
+                font-weight: 700;
+                font-size: 13px;
+                line-height: 1;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+                .item .del:hover {
+                    filter: brightness(1.12);
+                }
+
+        #footer {
+            padding: 10px 14px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+            #footer .copy {
+                width: 100%;
+            }
+
+        details {
+            margin-top: 6px;
+            width: 100%;
+        }
+
+        summary {
+            cursor: pointer;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        pre#ql {
+            white-space: pre-wrap;
+            word-break: break-word;
+            background: #1b2733;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px;
+            font-size: 10px;
+            color: #a7c8e0;
+            margin: 6px 0 0;
+            max-height: 160px;
+            overflow: auto;
+        }
+
+        /* ── Debug console (collapsible, bottom of sidebar) ── */
+        #debugBar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-top: 1px solid var(--border);
+            background: var(--panel);
+        }
+
+            #debugBar .label {
+                font-size: 10px;
+                letter-spacing: 0.5px;
+                text-transform: uppercase;
+                color: var(--muted);
+                flex: 1;
+            }
+
+            #debugBar button {
+                padding: 4px 8px;
+                border-radius: 5px;
+                border: 1px solid var(--border);
+                background: var(--panel2);
+                color: var(--text);
+                font-size: 10px;
+                cursor: pointer;
+            }
+
+                #debugBar button:hover {
+                    border-color: var(--accent);
+                }
+
+        #debugPanel {
+            background: #11181f;
+            border-top: 1px solid var(--border);
+            height: 180px;
+            overflow: auto;
+            padding: 8px 10px;
+            font-family: Consolas, Menlo, monospace;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+            #debugPanel.collapsed {
+                display: none;
+            }
+
+        .logline {
+            white-space: pre-wrap;
+            word-break: break-word;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            padding: 1px 0;
+        }
+
+            .logline .t {
+                color: #5d7287;
+                margin-right: 6px;
+            }
+
+        .log-info .m {
+            color: #cfe3f4;
+        }
+
+        .log-net .m {
+            color: #67c587;
+        }
+
+        .log-warn .m {
+            color: #f1c40f;
+        }
+
+        .log-err .m {
+            color: #e07b7b;
+        }
+
+        .log-data .m {
+            color: #c8a7e0;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- ── Search criteria bar across the top ── -->
+        <div id="criteria">
+            <div class="field">
+                <label>Feature type</label>
+                <!-- Top-level OSM key to search. The type dropdown to the right repopulates
+                                 to match. Values come from the OSM Map Features wiki. -->
+                <select id="feature">
+                    <option value="amenity" selected>Amenity</option>
+                    <option value="building">Building</option>
+                    <option value="historic">Historic</option>
+                </select>
+            </div>
+            <div class="field">
+                <label id="typeLabel">Amenity type</label>
+                <!-- Populated from CATEGORIES[feature].groups by populateTypes().
+                                 "Any …" (empty value) leaves the sub-type unfiltered. -->
+                <select id="osmType">
+                    <option value="">Any</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Town / city</label>
+                <!-- The administrative area to search within, matched by exact name on an
+                                 administrative boundary. Disambiguated by the Country field below so
+                                 a name like "Cambridge" resolves to the right place (and not, say,
+                                 Cambridge, Idaho) without guessing an admin_level. -->
+                <input id="place" autocomplete="off" />
+            </div>
+            <div class="field">
+                <label>Country</label>
+                <!-- Enclosing administrative area used to disambiguate the town/city above.
+                                 Exact name match on the country's administrative boundary; matched
+                                 features are then required to lie within it (point-in-area). -->
+                <input id="country"
+                       autocomplete="off"
+                       value="United Kingdom" />
+            </div>
+            <div class="field">
+                <label>Name contains</label>
+                <!-- Optional case-insensitive substring match on the feature's name.
+                                 Left blank, no name filter is added to the query. -->
+                <input id="nameContains"
+                       autocomplete="off" />
+            </div>
+            <button class="primary" id="copyQuery" disabled>Paste and Run</button>
+            <div id="status"></div>
+        </div>
+
+        <div id="body">
+            <!-- ── Embedded overpass-turbo portal ── -->
+            <div id="portalWrap">
+                <iframe id="otFrame"
+                        src="https://overpass-turbo.eu/"
+                        referrerpolicy="no-referrer"></iframe>
+            </div>
+
+            <!-- ── Discovered items sidebar ── -->
+            <div id="results">
+                <div id="resultsHead">
+                    <h2>DISCOVERED ITEMS</h2>
+                    <span class="count" id="count">0</span>
+                </div>
+                <div id="items"></div>
+                <div id="footer">
+                    <!-- Reads Overpass JSON from the clipboard, converts it to the main
+                                         app's Import-CSV format, and writes the CSV back to the clipboard. -->
+                    <button class="copy" id="copyData">Copy Data</button>
+                </div>
+                <div style="padding: 0 14px 12px">
+                    <details>
+                        <summary>Show generated Overpass QL</summary>
+                        <pre id="ql"></pre>
+                    </details>
+                </div>
+
+                <!-- ── Debug console ── -->
+                <div id="debugBar">
+                    <span class="label">Debug log</span>
+                    <button id="dbgCopy">
+                        Copy log
+                    </button>
+                    <button id="dbgClear">Clear</button>
+                    <button id="dbgToggle">Hide</button>
+                </div>
+                <div id="debugPanel"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ════════════════════════════════════════════════════════════════════════
+        //  Debug console
+        // ════════════════════════════════════════════════════════════════════════
+        const _logBuffer = [];
+        function _two(n) {
+            return String(n).padStart(2, "0");
+        }
+        function _three(n) {
+            return String(n).padStart(3, "0");
+        }
+        function _stamp() {
+            const d = new Date();
+            return (
+                _two(d.getHours()) +
+                ":" +
+                _two(d.getMinutes()) +
+                ":" +
+                _two(d.getSeconds()) +
+                "." +
+                _three(d.getMilliseconds())
+            );
+        }
+        function dlog(level, msg, detail) {
+            const ts = _stamp();
+            let line = msg;
+            if (detail !== undefined) {
+                let d;
+                try {
+                    d = typeof detail === "string" ? detail : JSON.stringify(detail);
+                } catch (e) {
+                    d = String(detail);
+                }
+                line += "  " + d;
+            }
+            _logBuffer.push(
+                "[" + ts + "] " + String(level).toUpperCase().padEnd(4) + " " + line,
+            );
+            const panel = document.getElementById("debugPanel");
+            if (!panel) return;
+            const row = document.createElement("div");
+            row.className = "logline log-" + level;
+            const t = document.createElement("span");
+            t.className = "t";
+            t.textContent = ts;
+            const m = document.createElement("span");
+            m.className = "m";
+            m.textContent = " " + line;
+            row.appendChild(t);
+            row.appendChild(m);
+            panel.appendChild(row);
+            panel.scrollTop = panel.scrollHeight;
+        }
+        const logInfo = (m, d) => dlog("info", m, d);
+        const logNet = (m, d) => dlog("net", m, d);
+        const logWarn = (m, d) => dlog("warn", m, d);
+        const logErr = (m, d) => dlog("err", m, d);
+        const logData = (m, d) => dlog("data", m, d);
+
+        document.getElementById("dbgClear").onclick = () => {
+            document.getElementById("debugPanel").innerHTML = "";
+            _logBuffer.length = 0;
+            logInfo("Log cleared.");
+        };
+        document.getElementById("dbgToggle").onclick = (e) => {
+            const p = document.getElementById("debugPanel");
+            p.classList.toggle("collapsed");
+            e.target.textContent = p.classList.contains("collapsed")
+                ? "Show"
+                : "Hide";
+        };
+        document.getElementById("dbgCopy").onclick = () => {
+            const text = _logBuffer.join("\n");
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage(
+                    JSON.stringify({ action: "COPY", text }),
+                );
+                logInfo("Log handed to host for clipboard copy.");
+            } else {
+                navigator.clipboard && navigator.clipboard.writeText(text);
+            }
+        };
+
+        // Lets the C# host write outcome messages straight into this console.
+        window.hostLog = function (msg) {
+            dlog("net", "HOST: " + msg);
+        };
+
+        // ---------- Feature categories (OSM Map Features) ----------
+        // Each category maps to a top-level OSM key. `groups` are the sub-types shown in
+        // the type dropdown, organised into optgroups.
+        const CATEGORIES = {
+            amenity: {
+                key: "amenity",
+                label: "Amenity",
+                anyLabel: "Any amenity",
+                groups: [
+                    [
+                        "Sustenance",
+                        [
+                            "bar",
+                            "biergarten",
+                            "cafe",
+                            "fast_food",
+                            "food_court",
+                            "ice_cream",
+                            "pub",
+                            "restaurant",
+                        ],
+                    ],
+                    [
+                        "Education",
+                        [
+                            "college",
+                            "dancing_school",
+                            "driving_school",
+                            "first_aid_school",
+                            "kindergarten",
+                            "language_school",
+                            "library",
+                            "surf_school",
+                            "toy_library",
+                            "research_institute",
+                            "training",
+                            "music_school",
+                            "school",
+                            "traffic_park",
+                            "university",
+                        ],
+                    ],
+                    [
+                        "Transportation",
+                        [
+                            "bicycle_parking",
+                            "bicycle_repair_station",
+                            "bicycle_rental",
+                            "bicycle_wash",
+                            "boat_rental",
+                            "boat_sharing",
+                            "bus_station",
+                            "car_rental",
+                            "car_sharing",
+                            "car_wash",
+                            "compressed_air",
+                            "vehicle_inspection",
+                            "charging_station",
+                            "driver_training",
+                            "ferry_terminal",
+                            "fuel",
+                            "grit_bin",
+                            "motorcycle_parking",
+                            "parking",
+                            "parking_entrance",
+                            "parking_space",
+                            "taxi",
+                            "weighbridge",
+                        ],
+                    ],
+                    [
+                        "Financial",
+                        [
+                            "atm",
+                            "payment_terminal",
+                            "bank",
+                            "bureau_de_change",
+                            "money_transfer",
+                            "payment_centre",
+                        ],
+                    ],
+                    [
+                        "Healthcare",
+                        [
+                            "baby_hatch",
+                            "clinic",
+                            "dentist",
+                            "doctors",
+                            "hospital",
+                            "nursing_home",
+                            "pharmacy",
+                            "social_facility",
+                            "veterinary",
+                        ],
+                    ],
+                    [
+                        "Entertainment, Arts & Culture",
+                        [
+                            "arts_centre",
+                            "brothel",
+                            "casino",
+                            "cinema",
+                            "community_centre",
+                            "conference_centre",
+                            "events_venue",
+                            "exhibition_centre",
+                            "fountain",
+                            "gambling",
+                            "love_hotel",
+                            "music_venue",
+                            "nightclub",
+                            "planetarium",
+                            "public_bookcase",
+                            "social_centre",
+                            "stage",
+                            "stripclub",
+                            "studio",
+                            "swingerclub",
+                            "theatre",
+                        ],
+                    ],
+                    [
+                        "Public Service",
+                        [
+                            "courthouse",
+                            "fire_station",
+                            "police",
+                            "post_box",
+                            "post_depot",
+                            "post_office",
+                            "prison",
+                            "ranger_station",
+                            "townhall",
+                        ],
+                    ],
+                    [
+                        "Facilities",
+                        [
+                            "bbq",
+                            "bench",
+                            "dog_toilet",
+                            "dressing_room",
+                            "drinking_water",
+                            "give_box",
+                            "lounge",
+                            "mailroom",
+                            "parcel_locker",
+                            "shelter",
+                            "shower",
+                            "telephone",
+                            "toilets",
+                            "water_point",
+                            "watering_place",
+                        ],
+                    ],
+                    [
+                        "Waste Management",
+                        [
+                            "sanitary_dump_station",
+                            "recycling",
+                            "waste_basket",
+                            "waste_disposal",
+                            "waste_transfer_station",
+                        ],
+                    ],
+                    [
+                        "Others",
+                        [
+                            "animal_boarding",
+                            "animal_breeding",
+                            "animal_shelter",
+                            "animal_training",
+                            "baking_oven",
+                            "clock",
+                            "crematorium",
+                            "dive_centre",
+                            "funeral_hall",
+                            "grave_yard",
+                            "hunting_stand",
+                            "internet_cafe",
+                            "kitchen",
+                            "kneipp_water_cure",
+                            "lounger",
+                            "marketplace",
+                            "monastery",
+                            "mortuary",
+                            "photo_booth",
+                            "place_of_mourning",
+                            "place_of_worship",
+                            "public_bath",
+                            "public_building",
+                            "refugee_site",
+                            "vending_machine",
+                        ],
+                    ],
+                ],
+            },
+            building: {
+                key: "building",
+                label: "Building",
+                anyLabel: "Any building",
+                groups: [
+                    [
+                        "Accommodation",
+                        [
+                            "apartments",
+                            "barracks",
+                            "bungalow",
+                            "cabin",
+                            "detached",
+                            "annexe",
+                            "dormitory",
+                            "farm",
+                            "ger",
+                            "hotel",
+                            "house",
+                            "houseboat",
+                            "residential",
+                            "semidetached_house",
+                            "static_caravan",
+                            "stilt_house",
+                            "terrace",
+                            "tree_house",
+                            "trullo",
+                        ],
+                    ],
+                    [
+                        "Commercial",
+                        [
+                            "commercial",
+                            "industrial",
+                            "kiosk",
+                            "office",
+                            "retail",
+                            "supermarket",
+                            "warehouse",
+                        ],
+                    ],
+                    [
+                        "Religious",
+                        [
+                            "religious",
+                            "cathedral",
+                            "chapel",
+                            "church",
+                            "kingdom_hall",
+                            "monastery",
+                            "mosque",
+                            "presbytery",
+                            "shrine",
+                            "synagogue",
+                            "temple",
+                        ],
+                    ],
+                    [
+                        "Civic / amenity",
+                        [
+                            "bakehouse",
+                            "bridge",
+                            "civic",
+                            "clock_tower",
+                            "college",
+                            "fire_station",
+                            "government",
+                            "gatehouse",
+                            "hospital",
+                            "kindergarten",
+                            "museum",
+                            "public",
+                            "school",
+                            "toilets",
+                            "train_station",
+                            "transportation",
+                            "university",
+                        ],
+                    ],
+                    [
+                        "Agricultural / plant production",
+                        [
+                            "barn",
+                            "conservatory",
+                            "cowshed",
+                            "farm_auxiliary",
+                            "greenhouse",
+                            "slurry_tank",
+                            "stable",
+                            "sty",
+                            "livestock",
+                        ],
+                    ],
+                    [
+                        "Sports",
+                        [
+                            "grandstand",
+                            "pavilion",
+                            "riding_hall",
+                            "sports_hall",
+                            "sports_centre",
+                            "stadium",
+                        ],
+                    ],
+                    [
+                        "Storage",
+                        ["allotment_house", "boathouse", "hangar", "hut", "shed"],
+                    ],
+                    ["Cars / vehicles", ["carport", "garage", "garages", "parking"]],
+                    [
+                        "Technical / infrastructure",
+                        [
+                            "digester",
+                            "service",
+                            "tech_cab",
+                            "transformer_tower",
+                            "water_tower",
+                            "storage_tank",
+                            "silo",
+                        ],
+                    ],
+                    [
+                        "Other",
+                        [
+                            "beach_hut",
+                            "bunker",
+                            "castle",
+                            "construction",
+                            "container",
+                            "guardhouse",
+                            "military",
+                            "outbuilding",
+                            "pagoda",
+                            "quonset_hut",
+                            "roof",
+                            "ruins",
+                            "ship",
+                            "tent",
+                            "tower",
+                            "triumphal_arch",
+                            "windmill",
+                        ],
+                    ],
+                ],
+            },
+            historic: {
+                key: "historic",
+                label: "Historic",
+                anyLabel: "Any historic feature",
+                groups: [
+                    [
+                        "All historic values",
+                        [
+                            "aircraft",
+                            "anchor",
+                            "aqueduct",
+                            "archaeological_site",
+                            "battlefield",
+                            "bomb_crater",
+                            "boundary_stone",
+                            "building",
+                            "bullaun_stone",
+                            "cannon",
+                            "caravanserai",
+                            "castle",
+                            "castle_wall",
+                            "cattle_crush",
+                            "charcoal_pile",
+                            "church",
+                            "city_gate",
+                            "citywalls",
+                            "creamery",
+                            "district",
+                            "epigraph",
+                            "farm",
+                            "fort",
+                            "gallows",
+                            "house",
+                            "high_cross",
+                            "highwater_mark",
+                            "lavoir",
+                            "lime_kiln",
+                            "locomotive",
+                            "machine",
+                            "manor",
+                            "memorial",
+                            "milestone",
+                            "millstone",
+                            "mine",
+                            "minecart",
+                            "monastery",
+                            "monument",
+                            "mosque",
+                            "ogham_stone",
+                            "optical_telegraph",
+                            "pillory",
+                            "pound",
+                            "railway_car",
+                            "road",
+                            "round_tower",
+                            "ruins",
+                            "rune_stone",
+                            "shieling",
+                            "ship",
+                            "stećak",
+                            "stone",
+                            "tank",
+                            "temple",
+                            "tomb",
+                            "tower",
+                            "vehicle",
+                            "wayside_cross",
+                            "wayside_shrine",
+                            "wreck",
+                            "warehouse",
+                            "yes",
+                        ],
+                    ],
+                ],
+            },
+        };
+
+        const $ = (id) => document.getElementById(id);
+        const elFeature = $("feature"),
+            elOsmType = $("osmType"),
+            elTypeLabel = $("typeLabel"),
+            elPlace = $("place"),
+            elCountry = $("country"),
+            elNameContains = $("nameContains"),
+            elCopyQuery = $("copyQuery"),
+            elStatus = $("status"),
+            elQl = $("ql"),
+            elItems = $("items"),
+            elCount = $("count"),
+            elCopy = $("copyData");
+
+        // Rebuilds the type dropdown (#osmType) to match the selected feature category.
+        function populateTypes() {
+            const cat = CATEGORIES[elFeature.value] || CATEGORIES.amenity;
+            const previous = elOsmType.value;
+            elTypeLabel.textContent = cat.label + " type";
+
+            elOsmType.innerHTML = "";
+            const any = document.createElement("option");
+            any.value = "";
+            any.textContent = cat.anyLabel;
+            elOsmType.appendChild(any);
+
+            let count = 0;
+            cat.groups.forEach(([groupLabel, values]) => {
+                const og = document.createElement("optgroup");
+                og.label = groupLabel;
+                values.forEach((v) => {
+                    const o = document.createElement("option");
+                    o.value = v;
+                    o.textContent = v;
+                    og.appendChild(o);
+                    count++;
+                });
+                elOsmType.appendChild(og);
+            });
+
+            elOsmType.value = previous;
+            if (elOsmType.value !== previous) elOsmType.value = "";
+
+            logInfo("Type list populated", { category: cat.key, types: count });
+        }
+        populateTypes();
+
+        // If the host injected a starting place name, seed the box with it.
+        if (window.__initialPlace && typeof window.__initialPlace === "string") {
+            elPlace.value = window.__initialPlace;
+        }
+
+        // ---------- Query building ----------
+        // Escapes a value for safe inclusion inside a double-quoted Overpass string.
+        function esc(s) {
+            return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        }
+
+        // Builds a minimal Overpass QL query that searches a single key (optionally a
+        // specific value) within the administrative boundary of the named town/city.
+        // The town/city is matched by EXACT name on an administrative boundary.
+        // Disambiguation is done at the FEATURE level, not the area level: area-in-area
+        // filtering (area["name"="Cambridge"](area.country)) does NOT constrain by
+        // containment — areas have no single coordinate to test — so it silently matches
+        // every "Cambridge" worldwide. Point-in-area filtering DOES work (features are
+        // nodes/ways with real coordinates), so we keep all same-named areas in
+        // .searchArea and require each matched feature to lie inside BOTH a "Cambridge"
+        // area AND the country: nwr[...](area.searchArea)(area.country). That intersection
+        // leaves only the intended place. Exact name= matching also avoids the old slow
+        // unanchored regex and the wrong hardcoded admin_level=8 (which selected e.g.
+        // Cambridge, Idaho, whose boundary happened to be level 8).
+        function buildQuery() {
+            const cat = CATEGORIES[elFeature.value] || CATEGORIES.amenity;
+            const sub = elOsmType.value;
+            const place = elPlace.value.trim();
+            if (!place) return "";
+            const country = elCountry.value.trim();
+
+            const base = sub ? `["${cat.key}"="${esc(sub)}"]` : `["${cat.key}"]`;
+
+            // Optional name filter on the FEATURE (not the area): only added when the box
+            // is non-empty. This one stays a case-insensitive regex because it filters the
+            // already-small in-area result set, not the global area index, so it's cheap.
+            const name = elNameContains.value.trim();
+            const nameFilter = name ? `["name"~"${esc(name)}",i]` : "";
+
+            const lines = [`[out:json][timeout:60];`];
+            // Country filter applied to the FEATURES, not the area. Empty when no country
+            // is given (results may then be ambiguous across same-named places).
+            let countryFilter = "";
+            if (country) {
+                lines.push(
+                    `area["name"="${esc(country)}"]["boundary"="administrative"]->.country;`,
+                );
+                countryFilter = "(area.country)";
+            }
+            lines.push(
+                `area["name"="${esc(place)}"]["boundary"="administrative"]->.searchArea;`,
+            );
+            lines.push(
+                `(`,
+                `  nwr${base}${nameFilter}(area.searchArea)${countryFilter};`,
+                `);`,
+                // "tags" is required: the result converter keys on element tags, so
+                // geometry-only output ("out center") yields tagless elements it discards.
+                `out tags center;`,
+            );
+            return lines.join("\n");
+        }
+
+        function buildPreview() {
+            const q = buildQuery();
+            elQl.textContent = q;
+            elCopyQuery.disabled = !q;
+        }
+
+        function setStatus(msg, cls) {
+            elStatus.textContent = msg;
+            elStatus.className = cls || "";
+        }
+
+        // ---------- Criteria wiring ----------
+        elFeature.addEventListener("change", () => {
+            logInfo("Feature category changed", elFeature.value);
+            populateTypes();
+            buildPreview();
+        });
+        elOsmType.addEventListener("change", () => {
+            logInfo("Type changed", elOsmType.value || "(any)");
+            buildPreview();
+        });
+        elPlace.addEventListener("input", buildPreview);
+        elCountry.addEventListener("input", buildPreview);
+        elNameContains.addEventListener("input", buildPreview);
+
+        // ---------- Paste and Run ----------
+        // Fixed offsets of overpass-turbo's controls, measured from the TOP-LEFT of the
+        // embedded iframe at 100% zoom. These are internal to the cross-origin frame so
+        // they can't be read from the DOM; they were measured from a full-scale screenshot.
+        // Editor/data-pane X positions are taken as fractions of the iframe width so they
+        // survive window resizing; the toolbar row Y is a fixed pixel offset from the top.
+        const OT = {
+            toolbarY: 42, // Run button / Map-Data toggle row
+            runX: 32, // green Run button centre (from left edge)
+            dataTabRightInset: 48, // Data tab centre, measured in from the right edge
+            editorFracX: 0.18, // a point inside the code editor (left pane)
+            editorY: 230,
+            dataPaneFracX: 0.62, // a point inside the data text pane (right pane)
+            dataPaneY: 320,
+        };
+
+        // Returns the iframe's live bounding rectangle in page (CSS px) coordinates, or
+        // null if the frame isn't available.
+        function frameRect() {
+            const f = document.getElementById("otFrame");
+            if (!f) return null;
+            const r = f.getBoundingClientRect();
+            return { left: r.left, top: r.top, width: r.width, height: r.height };
+        }
+
+        // Computes the absolute page coordinates the host needs for each control.
+        function macroCoords() {
+            const r = frameRect();
+            if (!r) return null;
+            return {
+                runX: r.left + OT.runX,
+                runY: r.top + OT.toolbarY,
+                dataTabX: r.left + r.width - OT.dataTabRightInset,
+                dataTabY: r.top + OT.toolbarY,
+                editX: r.left + r.width * OT.editorFracX,
+                editY: r.top + OT.editorY,
+                dataPaneX: r.left + r.width * OT.dataPaneFracX,
+                dataPaneY: r.top + OT.dataPaneY,
+            };
+        }
+
+        // "Paste and Run": copy the generated query to the clipboard, then ask the host
+        // to click the editor, select-all, paste, and click Run. The clipboard write
+        // goes through the host too (reliable in WebView2); we wait briefly so the text
+        // is on the clipboard before the paste keystroke fires.
+        elCopyQuery.addEventListener("click", () => {
+            const q = buildQuery();
+            if (!q) {
+                logWarn("Paste and Run ignored: no town/city entered.");
+                return;
+            }
+            const c = macroCoords();
+            if (!c) {
+                setStatus("Could not locate the overpass-turbo frame.", "err");
+                logErr("Paste and Run: frame rect unavailable.");
+                return;
+            }
+            logData("Paste and Run", { chars: q.length, coords: c });
+            // 1) put the query on the clipboard
+            copyTextViaHost(q, "Pasting and running…", "Copy failed");
+            // 2) after a short delay, fire the host macro
+            if (window.chrome && window.chrome.webview) {
+                setTimeout(() => {
+                    try {
+                        window.chrome.webview.postMessage(
+                            JSON.stringify({ action: "MACRO_PASTE_RUN", ...c }),
+                        );
+                        setStatus("Query pasted into overpass-turbo and run.", "ok");
+                    } catch (e) {
+                        setStatus("Macro failed: " + e.message, "err");
+                        logErr("postMessage(MACRO_PASTE_RUN) failed", e.message);
+                    }
+                }, 250);
+            } else {
+                setStatus("Query copied.", "ok");
+            }
+        });
+
+        function copyTextViaHost(text, okMsg, errPrefix) {
+            if (window.chrome && window.chrome.webview) {
+                try {
+                    window.chrome.webview.postMessage(
+                        JSON.stringify({ action: "COPY", text }),
+                    );
+                    setStatus(okMsg, "ok");
+                    logInfo("Text handed to host for clipboard copy.", {
+                        chars: text.length,
+                    });
+                } catch (e) {
+                    setStatus(errPrefix + ": " + e.message, "err");
+                    logErr("postMessage(COPY) failed", e.message);
+                }
+                return;
+            }
+            // Non-host fallback (e.g. plain browser testing).
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard
+                    .writeText(text)
+                    .then(() => setStatus(okMsg, "ok"))
+                    .catch((e) => {
+                        setStatus(errPrefix + ": " + e.message, "err");
+                        logErr("clipboard.writeText failed", e.message);
+                    });
+            } else {
+                setStatus(errPrefix + ": clipboard unavailable.", "err");
+                logErr("No clipboard mechanism available.");
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  Discovered items model
+        //  Each item carries the fields the main app's CSV importer expects.
+        // ════════════════════════════════════════════════════════════════════════
+        let items = []; // {key,title,year,lat,lon,description,info,search,score,osmType,osmId}
+
+        function osmKey(el) {
+            return el.type + "/" + el.id;
+        }
+
+        // Converts a single Overpass element into one of our item records (or null if it
+        // has no usable coordinate). Mirrors the original ingest() field mapping exactly.
+        function elementToItem(el) {
+            let lat, lon;
+            if (el.type === "node") {
+                lat = el.lat;
+                lon = el.lon;
+            } else if (el.center) {
+                lat = el.center.lat;
+                lon = el.center.lon;
+            }
+            if (lat == null || lon == null) return null;
+
+            const t = el.tags || {};
+            const name =
+                t.name ||
+                t["addr:street"] ||
+                "(" +
+                (t.building ||
+                    t.amenity ||
+                    t.historic ||
+                    t.man_made ||
+                    t.tourism ||
+                    t.leisure ||
+                    "feature") +
+                ")";
+
+            const city =
+                t["addr:city"] ||
+                t["addr:town"] ||
+                t["addr:suburb"] ||
+                t["addr:village"] ||
+                "";
+            const title = name;
+            // Description = the building tag, title-cased (e.g. "church" -> "Church").
+            // Blank when the element has no building tag.
+            const description = t.building
+                ? t.building.charAt(0).toUpperCase() + t.building.slice(1)
+                : "";
+
+            const street = [t["addr:housenumber"], t["addr:street"]]
+                .filter(Boolean)
+                .join(" ");
+            const addressParts = [
+                t["addr:place"] || street || "",
+                city,
+                t["addr:postcode"] || "",
+            ].filter(Boolean);
+            const info = addressParts.join(", ");
+
+            const searchName =
+                name.replace(/^\s*(the|a|an)\s+/i, "").trim() || name;
+            const search =
+                [city, searchName].filter(Boolean).join(" ").trim() || searchName;
+
+            const year = t.start_date
+                ? String(t.start_date).match(/\d{4}/)?.[0] || ""
+                : "";
+
+            return {
+                key: osmKey(el),
+                title,
+                year,
+                lat: +lat,
+                lon: +lon,
+                description,
+                info,
+                search,
+                score: "0",
+                osmType: el.type,
+                osmId: el.id,
+            };
+        }
+
+        // Takes an array of Overpass elements, converts and de-dupes them into `items`.
+        function ingest(elements) {
+            let added = 0,
+                skippedNoCoord = 0,
+                dupes = 0;
+            const before = items.length;
+            elements.forEach((el) => {
+                const it = elementToItem(el);
+                if (!it) {
+                    skippedNoCoord++;
+                    return;
+                }
+                if (items.some((x) => x.key === it.key)) {
+                    dupes++;
+                    return;
+                }
+                items.push(it);
+                added++;
+            });
+            renderItems();
+            logData("Ingest summary", {
+                added,
+                dupes_skipped: dupes,
+                no_coords_skipped: skippedNoCoord,
+                total_now: items.length,
+                was: before,
+            });
+            return { added, dupes, skippedNoCoord };
+        }
+
+        function deleteItem(key) {
+            const idx = items.findIndex((i) => i.key === key);
+            if (idx < 0) return;
+            const title = items[idx].title;
+            items.splice(idx, 1);
+            renderItems();
+            logInfo("Item deleted", { key, title, remaining: items.length });
+        }
+
+        function renderItems() {
+            elCount.textContent = items.length;
+            if (items.length === 0) {
+                elItems.innerHTML = "";
+                return;
+            }
+            elItems.innerHTML = "";
+            items.forEach((it) => {
+                const row = document.createElement("div");
+                row.className = "item";
+
+                const info = document.createElement("div");
+                info.className = "info";
+                const title = document.createElement("div");
+                title.className = "title";
+                title.textContent = it.title;
+                const sub = document.createElement("div");
+                sub.className = "sub";
+                sub.textContent =
+                    it.lat.toFixed(5) +
+                    ", " +
+                    it.lon.toFixed(5) +
+                    (it.year ? " · " + it.year : "");
+                info.appendChild(title);
+                info.appendChild(sub);
+
+                const del = document.createElement("button");
+                del.className = "del";
+                del.textContent = "×";
+                del.onclick = () => deleteItem(it.key);
+
+                row.appendChild(info);
+                row.appendChild(del);
+                elItems.appendChild(row);
+            });
+        }
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  CSV output (matches the main app's CSV import format)
+        //  Columns: ID,Title,Year,Latitude,Longitude,Description,Info,Search,Score,
+        //  Sight,SightLat,SightLon. IDs are blank — the importer assigns fresh ones.
+        // ════════════════════════════════════════════════════════════════════════
+        const CSV_HEADERS = [
+            "ID",
+            "Title",
+            "Year",
+            "Latitude",
+            "Longitude",
+            "Description",
+            "Info",
+            "Search",
+            "Score",
+            "Sight",
+            "SightLat",
+            "SightLon",
+        ];
+
+        function csvCell(v) {
+            let s = v == null ? "" : String(v);
+            if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+            return s;
+        }
+
+        function buildCsv() {
+            const rows = [CSV_HEADERS.join(",")];
+            items.forEach((it) => {
+                rows.push(
+                    [
+                        "",
+                        csvCell(it.title),
+                        csvCell(it.year),
+                        csvCell(it.lat.toFixed(7)),
+                        csvCell(it.lon.toFixed(7)),
+                        csvCell(it.description),
+                        csvCell(it.info),
+                        csvCell(it.search),
+                        csvCell(it.score),
+                        "", // Sight
+                        "0", // SightLat
+                        "0", // SightLon
+                    ].join(","),
+                );
+            });
+            return rows.join("\n");
+        }
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  Copy Data: clipboard JSON  ->  parse  ->  CSV  ->  clipboard
+        // ════════════════════════════════════════════════════════════════════════
+
+        // Pulls the requested clipboard text. Prefers a host round-trip (reliable inside
+        // WebView2); resolves with the text or rejects with a reason.
+        function readClipboardText() {
+            return new Promise((resolve, reject) => {
+                if (window.chrome && window.chrome.webview) {
+                    // The host answers asynchronously by calling window.__deliverClipboard.
+                    let settled = false;
+                    const timer = setTimeout(() => {
+                        if (settled) return;
+                        settled = true;
+                        window.__deliverClipboard = null;
+                        reject(new Error("Timed out waiting for the host clipboard."));
+                    }, 4000);
+
+                    window.__deliverClipboard = (text) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        window.__deliverClipboard = null;
+                        resolve(text == null ? "" : String(text));
+                    };
+
+                    try {
+                        window.chrome.webview.postMessage(
+                            JSON.stringify({ action: "READ_CLIPBOARD" }),
+                        );
+                        logNet("Requested clipboard text from host.");
+                    } catch (e) {
+                        settled = true;
+                        clearTimeout(timer);
+                        window.__deliverClipboard = null;
+                        reject(e);
+                    }
+                    return;
+                }
+                // Non-host fallback.
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    navigator.clipboard.readText().then(resolve).catch(reject);
+                } else {
+                    reject(new Error("Clipboard read is unavailable."));
+                }
+            });
+        }
+
+        // Extracts an Overpass elements[] array from arbitrary pasted text. Accepts the
+        // full Overpass JSON object ({elements:[…]}), a bare array, GeoJSON
+        // (FeatureCollection, as produced by overpass-turbo's "Export → GeoJSON"), or
+        // text with leading/trailing noise around a JSON object/array (best-effort
+        // brace/bracket slice).
+        function extractElements(raw) {
+            if (!raw || !raw.trim()) throw new Error("The clipboard is empty.");
+
+            const tryParse = (s) => {
+                try {
+                    return JSON.parse(s);
+                } catch {
+                    return undefined;
+                }
+            };
+
+            let parsed = tryParse(raw);
+            if (parsed === undefined) {
+                // Best-effort: slice from the first { or [ to its matching last } or ].
+                const firstObj = raw.indexOf("{"),
+                    firstArr = raw.indexOf("[");
+                let start = -1,
+                    closeCh = "}";
+                if (firstObj === -1 && firstArr === -1) {
+                    throw new Error("No JSON found on the clipboard.");
+                }
+                if (firstArr !== -1 && (firstObj === -1 || firstArr < firstObj)) {
+                    start = firstArr;
+                    closeCh = "]";
+                } else {
+                    start = firstObj;
+                    closeCh = "}";
+                }
+                const end = raw.lastIndexOf(closeCh);
+                if (end > start) parsed = tryParse(raw.slice(start, end + 1));
+            }
+
+            if (parsed === undefined)
+                throw new Error("Could not parse the clipboard as JSON.");
+
+            let elements;
+            if (Array.isArray(parsed)) {
+                elements = parsed;
+            } else if (parsed && Array.isArray(parsed.elements)) {
+                // Standard Overpass JSON ({ elements: [...] }).
+                elements = parsed.elements;
+            } else if (
+                parsed &&
+                parsed.type === "FeatureCollection" &&
+                Array.isArray(parsed.features)
+            ) {
+                // GeoJSON from overpass-turbo's export. Convert each Feature back into the
+                // minimal Overpass-element shape elementToItem() expects: a type/id, a
+                // tags object (GeoJSON puts these in properties), and a coordinate. Point
+                // geometries map to a node lat/lon; everything else uses its centroid via
+                // a synthesised `center`, mirroring how "out center" supplies one.
+                elements = geojsonToElements(parsed.features);
+            } else {
+                throw new Error(
+                    'JSON has no "elements" array (is this Overpass output?).',
+                );
+            }
+
+            if (!elements.length)
+                throw new Error("The Overpass result contains no elements.");
+            return elements;
+        }
+
+        // Converts GeoJSON features (overpass-turbo export) into the minimal Overpass
+        // element records the rest of the pipeline consumes.
+        function geojsonToElements(features) {
+            const out = [];
+            features.forEach((f) => {
+                if (!f) return;
+                const props = f.properties || {};
+                // overpass-turbo stores the OSM id as "@id" like "node/123"; fall back to
+                // id on the feature. Tags are the remaining (non-@-prefixed) properties.
+                const idStr = String(props["@id"] || f.id || "");
+                let type = "node",
+                    id = idStr;
+                if (idStr.indexOf("/") !== -1) {
+                    const parts = idStr.split("/");
+                    type = parts[0];
+                    id = parts[1];
+                }
+                const tags = {};
+                Object.keys(props).forEach((k) => {
+                    if (k[0] !== "@") tags[k] = props[k];
+                });
+
+                const coord = centroidOf(f.geometry);
+                if (!coord) return;
+
+                if (type === "node") {
+                    out.push({ type, id, lat: coord.lat, lon: coord.lon, tags });
+                } else {
+                    out.push({
+                        type,
+                        id,
+                        center: { lat: coord.lat, lon: coord.lon },
+                        tags,
+                    });
+                }
+            });
+            return out;
+        }
+
+        // Returns a representative {lat,lon} for a GeoJSON geometry: the point itself for
+        // Point, otherwise the average of its coordinates (good enough for a marker).
+        function centroidOf(geom) {
+            if (!geom || !geom.coordinates) return null;
+            let sumLat = 0,
+                sumLon = 0,
+                n = 0;
+            const walk = (c) => {
+                if (typeof c[0] === "number" && typeof c[1] === "number") {
+                    sumLon += c[0];
+                    sumLat += c[1];
+                    n++;
+                } else if (Array.isArray(c)) {
+                    c.forEach(walk);
+                }
+            };
+            walk(geom.coordinates);
+            if (n === 0) return null;
+            return { lat: sumLat / n, lon: sumLon / n };
+        }
+
+        // Reads the clipboard (now holding the raw Overpass JSON the macro just copied),
+        // parses it, converts to items, and writes the CSV back to the clipboard. Split
+        // out from the button handler so the host can invoke it via window.__onDataCopied
+        // once the select-all/copy macro has completed.
+        async function processClipboardData() {
+            setStatus("Reading clipboard…", "");
+
+            let raw;
+            try {
+                raw = await readClipboardText();
+                logData("Clipboard read", { chars: (raw || "").length });
+                // Diagnostic: show the leading characters so it's obvious whether the
+                // clipboard holds Overpass JSON (starts with "{" / "[") or something else
+                // (e.g. the QL query text, which starts with "[out:json]").
+                logData("Clipboard preview", { head: (raw || "").slice(0, 120) });
+            } catch (e) {
+                setStatus("Could not read the clipboard: " + e.message, "err");
+                logErr("Clipboard read failed", e.message);
+                return;
+            }
+
+            let elements;
+            try {
+                elements = extractElements(raw);
+                logData("Parsed Overpass JSON", { elements: elements.length });
+            } catch (e) {
+                setStatus(e.message, "err");
+                logErr("Parse failed", e.message);
+                return;
+            }
+
+            // Fresh conversion each time: clear any previous items so the CSV reflects
+            // exactly what was just pasted.
+            items = [];
+            const summary = ingest(elements);
+
+            if (items.length === 0) {
+                setStatus("No usable features found (none had coordinates).", "err");
+                logWarn("Nothing to copy after ingest.", summary);
+                return;
+            }
+
+            const csv = buildCsv();
+            logData("CSV built", { rows: items.length, csv_chars: csv.length });
+            copyTextViaHost(
+                csv,
+                `Converted ${items.length} feature(s) → CSV on the clipboard.`,
+                "Copy failed",
+            );
+            logInfo("───────────── COPY DATA END ─────────────");
+        }
+
+        // The host calls this once the Data-tab select-all/copy macro has put the raw
+        // JSON on the clipboard.
+        window.__onDataCopied = function () {
+            logInfo("Host signalled data copied; parsing.");
+            processClipboardData();
+        };
+
+        // "Copy Data": switch overpass-turbo to its Data tab, select all, copy — then
+        // parse. Inside the app this is driven by the host macro (the data pane is in a
+        // cross-origin iframe we can't select directly). Outside the app we fall back to
+        // simply reading whatever JSON is already on the clipboard.
+        elCopy.addEventListener("click", async () => {
+            logInfo("───────────── COPY DATA START ─────────────");
+            if (window.chrome && window.chrome.webview) {
+                const c = macroCoords();
+                if (!c) {
+                    setStatus("Could not locate the overpass-turbo frame.", "err");
+                    logErr("Copy Data: frame rect unavailable.");
+                    return;
+                }
+                setStatus("Copying data from overpass-turbo…", "");
+                try {
+                    window.chrome.webview.postMessage(
+                        JSON.stringify({ action: "MACRO_DATA_COPY", ...c }),
+                    );
+                    // processClipboardData() runs when the host calls __onDataCopied.
+                } catch (e) {
+                    setStatus("Macro failed: " + e.message, "err");
+                    logErr("postMessage(MACRO_DATA_COPY) failed", e.message);
+                }
+            } else {
+                // Plain-browser fallback: assume the user already copied the Data tab.
+                processClipboardData();
+            }
+        });
+
+        // Initial preview/state.
+        buildPreview();
+        logInfo("Initialisation complete. Ready.");
+    </script>
+</body>
+</html>
