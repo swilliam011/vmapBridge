@@ -23,6 +23,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
     private static readonly Dictionary<string, Func<ISelfTestScenario>> Scenarios = new(StringComparer.OrdinalIgnoreCase)
     {
         ["m0-map"] = () => new Scenarios.M0MapScenario(),
+        ["m2-view"] = () => new Scenarios.M2ViewScenario(),
     };
 
     public async Task<int> RunAsync()

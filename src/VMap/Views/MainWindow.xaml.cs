@@ -34,6 +34,13 @@ public partial class MainWindow : Window
         foreach (string line in log.Snapshot()) AppendLog(line);
         log.LineAdded += line => Dispatcher.BeginInvoke(() => AppendLog(line));
 
+        // Keep the selected row visible whichever gesture selected it (map, list, keys).
+        viewModel.SelectionChanged += () =>
+        {
+            if (PinList.SelectedItem is not null) PinList.ScrollIntoView(PinList.SelectedItem);
+            if (PathNodeList.SelectedItem is not null) PathNodeList.ScrollIntoView(PathNodeList.SelectedItem);
+        };
+
         Loaded += OnLoaded;
     }
 

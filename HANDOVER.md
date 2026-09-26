@@ -8,8 +8,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 |---|---|---|---|
 | M0 | Skeleton + keyless map | **DONE** (selftest PASS on ofm-liberty and osm) | 26/09/2026 |
 | M1 | Data layer and compatibility tests | **DONE** (76 tests green) | 26/09/2026 |
-| M2 | Read-only project view | next | |
-| M3 | Pin editing and persistence | | |
+| M2 | Read-only project view | **DONE** (m2-view PASS: TH 16/16, CH 22/22) | 26/09/2026 |
+| M3 | Pin editing and persistence | next | |
 | M4 | Areas | | |
 | M5 | Paths | | |
 | M6 | Images | | |
@@ -92,6 +92,35 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
   - Geometry agrees with both old point-in-area functions and the old DistanceToSegment on 10,000 random cases.
   - The real Town Halls `data.csv` parses identically to the old parser.
 - **M0 selftest.** It still passes (11/11).
+
+## M2: what was built
+
+- **`wwwroot\js\map-layers.js`.** The rendering from videoMap map:146-917, ported: pins and the S/Y colouring, areas and TL areas with corner pins, paths (spectrum segments, forced interleave, content-scaled pins, route dots), the sight circle, and every context menu. The changes:
+  - Messages carry IDs. Line menus send `segIndex`.
+  - A non-numeric Score is drawn `#808080`; videoMap drew it black.
+  - Fitting a single pin stops at maxZoom 18.
+  - The menu uses `textContent`, is clamped to the viewport, and hides on Esc, pan and zoom.
+  - `clearPathHighlight` also clears a stale node ring.
+  - **Press/drag guard:** `setAreas`, `setPaths` and `setSelection` arriving while a path pin or area corner is pressed are queued until release, because `setIcon` mid-press kills a Leaflet drag.
+  - `mapState` reports what is drawn (counts, colours, the ring owner, sight) for the selftests.
+- **Domain and services.** `Domain\Project` loads the xlsx, stores, images and lookedat off the UI thread; a poisoned JSON store becomes a warning plus a preserved copy. `Services\ProjectService` swaps in a new project only on success. `IDialogService`/`DialogService` handle Load List and remember the last folder.
+- **`Imaging\ThumbnailCache`.** Async, frozen decodes: 64 px list thumbnails, 256 px square crops and 480 px panel images.
+- **View models.**
+  - `Selection`: None, Pin, Area or PathNode, compared by reference identity.
+  - `PinItemViewModel` and `PathNodeItemViewModel`.
+  - `EditorViewModel`: the nine fields, with invariant shortest round-trip coordinates and the sight field blank when it is 0,0.
+  - `ImagePanelViewModel`: Single or Grid mode, derived from the selection. It has the path-node area grid (TL areas included, uncapped) and the TL grid; a route node shows an empty grid. There is no hint text.
+  - `MainViewModel`: selection authority. The same object again is a no-op. A pin-list click recentres; a path-list click does not. A line click selects node 0 with its ring. It also handles the S/Y toggle (the ring survives), the lists synced from map gestures, and scroll-into-view.
+- **`MapSync`.** Pushes pins, areas, paths, selection, sight and the paste latch on every READY (`StateRequested`) and when asked.
+- **`MainWindow.xaml`.** Bound to the view models: lists, the nine fields, S/Y, Load List, progress bar, image panels, and Copy Pin visibility.
+- **Selftest `m2-view`.** Run with `--project <sandbox xlsx>`. It reads expectations straight from the files and checks counts, first-marker position, thumbnails, colours (Score ramp, TL orange, Year greyscale), selections by `test.post`, the load-failure path, and a hash of the sandbox before and after (nothing written).
+
+## M2: results (26/09/2026)
+
+- **TH: 16/16.** 21 pins, all 21 with thumbnails.
+- **CH: 22/22.** 8 pins, 8 areas, a 1-path of 8 nodes. The ring is on PN1 after a line click and moves with the list.
+- **Screenshots** (`.sandbox\selftest\m2-view-*\*.png`) checked by eye: the path spectrum and outlines, the areas, the PATH sidebar with Copy Pin, and the Score-coloured town halls with list thumbnails.
+- **Regression.** 76 unit tests and the M0 selftest still pass.
 
 ## Deviations from the plan
 

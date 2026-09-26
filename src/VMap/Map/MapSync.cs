@@ -1,12 +1,16 @@
 using System.Text.Json;
+using VMap.Models;
 using VMap.Persistence;
 using VMap.Services;
+using VMap.ViewModels;
 
 namespace VMap.Map;
 
 /// <summary>
-/// Pushes app state to the map page on every READY (and, from M2, after changes) and
-/// reacts to page-level notices such as a failing basemap (docs §5.1, §7).
+/// Pushes app state to the map page (docs §5.3). On every READY — including after a page
+/// reload — it sends the basemap and then raises <see cref="StateRequested"/> so the owner
+/// re-sends pins, areas, paths, selection, sight and the paste latch. It also reacts to a
+/// failing basemap by switching to that provider's fallback for the session (§7).
 /// </summary>
 public sealed class MapSync
 {
@@ -17,6 +21,9 @@ public sealed class MapSync
 
     public BasemapProvider Active { get; private set; }
 
+    /// <summary>The page is (re)ready and needs the full state.</summary>
+    public event Action? StateRequested;
+
     public MapSync(MapBridge bridge, BasemapCatalog catalog, SettingsStore settings, AppOptions options, StatusService status, LogService log)
     {
         _bridge = bridge;
@@ -25,14 +32,47 @@ public sealed class MapSync
         _log = log;
         bool optIn = settings.Current.EsriEnabled || options.Basemap is not null;
         Active = catalog.Resolve(options.Basemap ?? settings.Current.BasemapId, optIn);
-        bridge.Ready += PushAll;
+        bridge.Ready += OnReady;
         bridge.MessageReceived += OnMessage;
     }
 
-    private void PushAll()
+    private void OnReady()
     {
         _bridge.Send("setBasemap", new { provider = Active });
+        StateRequested?.Invoke();
     }
+
+    public void PushPins(IReadOnlyList<LocationData> pins, bool byScore, bool fit)
+    {
+        // Year range from the strict integer years only (cs:339-349); the page colours
+        // with a lenient parseInt, so "1850s" is coloured but does not stretch the range.
+        var years = pins.Select(p => int.TryParse(p.Year, out int y) ? y : (int?)null).Where(y => y.HasValue).Select(y => y!.Value).ToList();
+        int min = years.Count > 0 ? years.Min() : 0, max = years.Count > 0 ? years.Max() : 0;
+        _bridge.Send("setPins", new { pins, mode = byScore ? "score" : "year", minYear = min, maxYear = max, fit });
+    }
+
+    public void PushAreas(IReadOnlyList<AreaData> areas) => _bridge.Send("setAreas", new { areas });
+
+    public void PushPaths(IReadOnlyList<PathData> paths) => _bridge.Send("setPaths", new { paths });
+
+    public void PushSelection(Selection selection, bool recenter) => _bridge.Send("setSelection", selection switch
+    {
+        Selection.Pin p => new { kind = "pin", id = p.Model.ID, pathId = (string?)null, nodeId = (string?)null, recenter },
+        Selection.Area a => new { kind = "area", id = a.Model.ID, pathId = (string?)null, nodeId = (string?)null, recenter },
+        Selection.PathNode n => new { kind = "path", id = (string?)null, pathId = n.Path.ID, nodeId = n.Node.ID, recenter },
+        _ => new { kind = "none", id = (string?)null, pathId = (string?)null, nodeId = (string?)null, recenter }
+    });
+
+    /// <summary>The 50 m sight circle for an item, or none when both of its values are 0.</summary>
+    public void PushSight(LocationData? item)
+    {
+        if (item is null || (item.SightLat == 0 && item.SightLon == 0) || double.IsNaN(item.SightLat) || double.IsNaN(item.SightLon))
+            _bridge.Send("showSight", new { });
+        else
+            _bridge.Send("showSight", new { lat = item.SightLat, lng = item.SightLon });
+    }
+
+    public void PushPastePinAvailable(bool available) => _bridge.Send("setPastePinAvailable", new { available });
 
     private void OnMessage(string action, JsonElement data)
     {

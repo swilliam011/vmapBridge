@@ -128,6 +128,9 @@
         map.createPane('areasPane'); map.getPane('areasPane').style.zIndex = 340;
         map.createPane('pathPinsPane'); map.getPane('pathPinsPane').style.zIndex = 400;
         map.createPane('pathLinesPane'); map.getPane('pathLinesPane').style.zIndex = 345;
+    </script>
+    <script src="js/map-layers.js"></script>
+    <script>
 
         // ── Host commands (§5.3) ─────────────────────────────────────────────
         vmap.on('setBasemap', function (a) {
@@ -138,8 +141,9 @@
         vmap.on('stats', function () {
             var p = vmap.basemap.current();
             var c = map.getCenter();
+            var st = vmap.mapState();
             return {
-                pins: 0, areas: 0, paths: 0, nodes: 0, selection: null,
+                pins: st.pins, areas: st.areas, paths: st.paths, nodes: st.nodes, selection: st.selection,
                 basemap: p ? p.id : null,
                 tileErrors: vmap.basemap.errorCount(),
                 zoom: map.getZoom(), lat: c.lat, lng: c.lng,

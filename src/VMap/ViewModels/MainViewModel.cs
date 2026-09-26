@@ -1,12 +1,69 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using VMap.Domain;
+using VMap.Imaging;
+using VMap.Map;
+using VMap.Models;
+using VMap.Persistence;
 using VMap.Services;
 
 namespace VMap.ViewModels;
 
-public sealed partial class MainViewModel(StatusService status) : ObservableObject
+/// <summary>
+/// The main window's state: the open project, the selection, both lists, the editor
+/// and the image panel. The selection is owned here; the map is told what to show.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject
 {
-    public StatusService Status { get; } = status;
+    private static readonly Brush ScoreModeBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xd3, 0x54, 0x00)));
+    private static readonly Brush YearModeBrush = Brushes.Black;
+
+    private readonly ProjectService _projects;
+    private readonly MapSync _map;
+    private readonly IDialogService _dialogs;
+    private readonly SettingsStore _settings;
+    private readonly ThumbnailCache _thumbs;
+    private readonly LogService _log;
+    private bool _syncingLists;
+
+    public MainViewModel(StatusService status, LogService log, ProjectService projects, MapBridge bridge, MapSync map,
+                         IDialogService dialogs, SettingsStore settings, ThumbnailCache thumbs)
+    {
+        Status = status;
+        _log = log;
+        _projects = projects;
+        _map = map;
+        _dialogs = dialogs;
+        _settings = settings;
+        _thumbs = thumbs;
+        Images = new ImagePanelViewModel(thumbs);
+        map.StateRequested += PushAll;
+        bridge.MessageReceived += OnMapMessage;
+    }
+
+    public StatusService Status { get; }
+    public EditorViewModel Editor { get; } = new();
+    public ImagePanelViewModel Images { get; }
+    public ObservableCollection<PinItemViewModel> Pins { get; } = [];
+    public ObservableCollection<PathNodeItemViewModel> PathNodes { get; } = [];
+
+    public Project? Project => _projects.Current;
+
+    public Selection Selection { get; private set; } = Selection.None;
+
+    /// <summary>Raised after every selection change (the view scrolls the lists).</summary>
+    public event Action? SelectionChanged;
+
+    /// <summary>Completes when the current project's list thumbnails are loaded.</summary>
+    public Task ThumbnailsLoaded { get; private set; } = Task.CompletedTask;
+
+    public bool IsPathMode => Selection is Selection.PathNode;
+    public string SidebarHeader => IsPathMode ? "PATH" : "PINS";
+
+    // ── Debug panel ─────────────────────────────────────────────────────────
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DebugToggleText))]
@@ -14,8 +71,243 @@ public sealed partial class MainViewModel(StatusService status) : ObservableObje
 
     public string DebugToggleText => IsDebugVisible ? "▼ DEBUG" : "▲ DEBUG";
 
-    public string SidebarHeader => "PINS";
-
     [RelayCommand]
     private void ToggleDebug() => IsDebugVisible = !IsDebugVisible;
+
+    // ── Colour mode (S/Y) ───────────────────────────────────────────────────
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ColorModeText), nameof(ColorModeBrush))]
+    public partial bool IsColorByScore { get; set; } = true;
+
+    public string ColorModeText => IsColorByScore ? "S" : "Y";
+    public Brush ColorModeBrush => IsColorByScore ? ScoreModeBrush : YearModeBrush;
+
+    [RelayCommand]
+    private void ToggleColorMode()
+    {
+        IsColorByScore = !IsColorByScore;
+        if (Project is not null)
+        {
+            _map.PushPins(Project.Pins, IsColorByScore, fit: false);
+            _map.PushSelection(Selection, recenter: false);   // the ring survives the redraw
+        }
+        _log.Log("Mode: " + (IsColorByScore ? "Score" : "Year"));
+    }
+
+    // ── Loading ─────────────────────────────────────────────────────────────
+
+    [ObservableProperty] public partial bool IsLoading { get; private set; }
+    [ObservableProperty] public partial int LoadProgress { get; private set; }
+
+    [RelayCommand]
+    private async Task LoadList()
+    {
+        string? path = _dialogs.OpenXlsx(_settings.Current.LastFolder);
+        if (path is null) return;
+        RememberFolder(path);
+        await OpenProjectAsync(path);
+    }
+
+    private void RememberFolder(string file)
+    {
+        try { _settings.Update(s => s with { LastFolder = Path.GetDirectoryName(file) }); }
+        catch (IOException ex) { _log.Log($"Settings not saved: {ex.Message}"); }
+    }
+
+    public async Task<bool> OpenProjectAsync(string xlsxPath)
+    {
+        IsLoading = true;
+        LoadProgress = 0;
+        string? error;
+        try
+        {
+            error = await _projects.OpenAsync(xlsxPath, new Progress<int>(v => LoadProgress = v));
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+        if (error is not null)
+        {
+            Status.Set($"Load failed: {error}");
+            return false;
+        }
+        ApplyProject();
+        return true;
+    }
+
+    private void ApplyProject()
+    {
+        var p = Project!;
+        Selection = Selection.None;
+        _syncingLists = true;
+        try
+        {
+            Pins.Clear();
+            foreach (var pin in p.Pins) Pins.Add(new PinItemViewModel(pin));
+            PathNodes.Clear();
+            SelectedPinItem = null;
+            SelectedPathNodeItem = null;
+        }
+        finally
+        {
+            _syncingLists = false;
+        }
+        Editor.LoadFrom(null);
+        _ = Images.ShowAsync(Selection, p);
+        OnSelectionPropertiesChanged();
+        PushAll(fitPins: true);
+        ThumbnailsLoaded = LoadThumbnailsAsync(p);
+
+        foreach (string w in p.Warnings) _log.Log(w);
+        Status.Set(p.Warnings.Count > 0
+            ? $"{p.Name}: {p.Warnings[0]}"
+            : $"Loaded {p.Name}: {p.Pins.Count} pins, {p.Areas.Count} areas, {p.Paths.Count} paths.");
+    }
+
+    private async Task LoadThumbnailsAsync(Project p)
+    {
+        var rows = Pins.ToList();
+        var thumbs = await Task.WhenAll(rows.Select(r => _thumbs.ThumbnailAsync(p.Images.FirstImage(r.Model.ID))));
+        if (!ReferenceEquals(p, Project)) return;
+        for (int i = 0; i < rows.Count; i++) rows[i].Thumbnail = thumbs[i];
+    }
+
+    private void PushAll() => PushAll(fitPins: false);
+
+    private void PushAll(bool fitPins)
+    {
+        var p = Project;
+        _map.PushPins(p?.Pins ?? [], IsColorByScore, fitPins);
+        _map.PushAreas(p?.Areas ?? []);
+        _map.PushPaths(p?.Paths ?? []);
+        _map.PushSelection(Selection, recenter: false);
+        _map.PushSight(Selection.Item);
+        _map.PushPastePinAvailable(false);
+    }
+
+    // ── Lists ───────────────────────────────────────────────────────────────
+
+    [ObservableProperty] public partial PinItemViewModel? SelectedPinItem { get; set; }
+    [ObservableProperty] public partial PathNodeItemViewModel? SelectedPathNodeItem { get; set; }
+
+    // A row chosen in the pin list recentres the map on it (at least zoom 6), as
+    // videoMap's selectMarker did; the path-node list does not recentre.
+    partial void OnSelectedPinItemChanged(PinItemViewModel? value)
+    {
+        if (_syncingLists || value is null) return;
+        Select(new Selection.Pin(value.Model), recenter: true);
+    }
+
+    partial void OnSelectedPathNodeItemChanged(PathNodeItemViewModel? value)
+    {
+        if (_syncingLists || value is null) return;
+        Select(new Selection.PathNode(value.Path, value.Node), recenter: false);
+    }
+
+    // ── Map messages (docs §5.2) ────────────────────────────────────────────
+
+    private void OnMapMessage(string action, JsonElement data)
+    {
+        var p = Project;
+        if (p is null) return;
+        switch (action)
+        {
+            case "SELECT":
+                if (p.FindPin(data.Str("id")) is { } pin) Select(new Selection.Pin(pin), recenter: false);
+                break;
+            case "SELECT_AREA":
+                if (p.FindArea(data.Str("id")) is { } area) Select(new Selection.Area(area), recenter: false);
+                break;
+            case "SELECT_PATH":
+                if (p.FindPath(data.Str("pathId")) is { Nodes.Count: > 0 } path)
+                {
+                    // A click on the line (no node) selects the first node — with its ring shown.
+                    string? nodeId = data.Str("nodeId");
+                    var node = string.IsNullOrEmpty(nodeId) ? path.Nodes[0] : path.Nodes.FirstOrDefault(n => n.ID == nodeId);
+                    if (node is not null) Select(new Selection.PathNode(path, node), recenter: false);
+                }
+                break;
+        }
+    }
+
+    // ── Selection ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Makes <paramref name="next"/> the selection. The same object again is a no-op: the
+    /// page fires SELECT on both mousedown and click (docs §9 F-47).
+    /// </summary>
+    public void Select(Selection next, bool recenter)
+    {
+        if (Selection.IsSame(next)) return;
+        Selection = next;
+        Editor.LoadFrom(next.Item);
+        SyncLists();
+        OnSelectionPropertiesChanged();
+        _map.PushSelection(next, recenter);
+        _map.PushSight(next.Item);
+        _ = Images.ShowAsync(next, Project);
+        SelectionChanged?.Invoke();
+    }
+
+    private void OnSelectionPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(IsPathMode));
+        OnPropertyChanged(nameof(SidebarHeader));
+    }
+
+    private void SyncLists()
+    {
+        _syncingLists = true;
+        try
+        {
+            if (Selection is Selection.PathNode pn)
+            {
+                if (PathNodes.Count == 0 || !ReferenceEquals(PathNodes[0].Path, pn.Path) || PathNodes.Count != pn.Path.Nodes.Count)
+                {
+                    PathNodes.Clear();
+                    foreach (var n in pn.Path.Nodes) PathNodes.Add(new PathNodeItemViewModel(pn.Path, n));
+                    _ = LoadNodeThumbnailsAsync(PathNodes.ToList());
+                }
+                SelectedPathNodeItem = PathNodes.FirstOrDefault(r => ReferenceEquals(r.Node, pn.Node));
+                SelectedPinItem = null;
+            }
+            else
+            {
+                SelectedPathNodeItem = null;
+                SelectedPinItem = Selection is Selection.Pin pin ? Pins.FirstOrDefault(r => ReferenceEquals(r.Model, pin.Model)) : null;
+            }
+        }
+        finally
+        {
+            _syncingLists = false;
+        }
+    }
+
+    private async Task LoadNodeThumbnailsAsync(List<PathNodeItemViewModel> rows)
+    {
+        var p = Project;
+        if (p is null) return;
+        var thumbs = await Task.WhenAll(rows.Select(r => _thumbs.ThumbnailAsync(p.Images.FirstImage(r.Node.ID))));
+        for (int i = 0; i < rows.Count; i++) rows[i].Thumbnail = thumbs[i];
+    }
+
+    private static Brush Freeze(Brush b)
+    {
+        b.Freeze();
+        return b;
+    }
+}
+
+internal static class JsonArgs
+{
+    public static string? Str(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    public static double? Num(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    public static int? Int(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : null;
 }

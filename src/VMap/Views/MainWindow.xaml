@@ -2,12 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:v="clr-namespace:VMap.Views"
         Title="VMap"
         WindowState="Maximized"
         Background="#F0F2F5">
 
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <v:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <v:BoolToVisibilityConverter x:Key="NotBoolToVis" Invert="True"/>
         <Style x:Key="EditLabel"
                TargetType="TextBlock">
             <Setter Property="Foreground"
@@ -102,6 +104,9 @@
 
                 <ListBox x:Name="PinList"
                          Grid.Row="2"
+                         ItemsSource="{Binding Pins}"
+                         SelectedItem="{Binding SelectedPinItem, Mode=TwoWay}"
+                         Visibility="{Binding IsPathMode, Converter={StaticResource NotBoolToVis}}"
                          BorderThickness="0"
                          Background="White"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -160,7 +165,9 @@
                 <!-- Path-node list: replaces PinList while a path node is selected. -->
                 <ListBox x:Name="PathNodeList"
                          Grid.Row="2"
-                         Visibility="Collapsed"
+                         ItemsSource="{Binding PathNodes}"
+                         SelectedItem="{Binding SelectedPathNodeItem, Mode=TwoWay}"
+                         Visibility="{Binding IsPathMode, Converter={StaticResource BoolToVis}}"
                          BorderThickness="0"
                          Background="White"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -239,7 +246,8 @@
                         <ProgressBar x:Name="ImportProgress"
                                      Height="4"
                                      Margin="0,0,0,10"
-                                     Visibility="Collapsed"
+                                     Value="{Binding LoadProgress, Mode=OneWay}"
+                                     Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"
                                      Background="#EEE"
                                      Foreground="#3498db"
                                      BorderThickness="0"/>
@@ -259,6 +267,7 @@
                                     Margin="0,0,3,0"/>
                             <Button Grid.Column="1"
                                     x:Name="BtnLoadList"
+                                    Command="{Binding LoadListCommand}"
                                     Content="Load List (.xlsx)"
                                     Height="35"
                                     Background="#3498db"
@@ -295,6 +304,7 @@
                         <TextBlock Text="TITLE"
                                    Style="{StaticResource EditLabel}"/>
                         <TextBox x:Name="EditTitle"
+                                 Text="{Binding Editor.Title, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource EditBox}"
                                  FontSize="16"
                                  FontWeight="Bold"/>
@@ -311,23 +321,26 @@
                                            Style="{StaticResource EditLabel}"
                                            Foreground="#d35400"/>
                                 <TextBox x:Name="EditScore"
+                                 Text="{Binding Editor.Score, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource EditBox}"
                                          FontWeight="Bold"/>
                             </StackPanel>
                             <Button x:Name="BtnColorMode"
                                     Grid.Column="1"
+                                    Command="{Binding ToggleColorModeCommand}"
                                     Width="24"
                                     Height="24"
                                     Margin="2,12,2,0"
-                                    Background="#d35400"
+                                    Background="{Binding ColorModeBrush}"
                                     Foreground="White"
-                                    Content="S"
+                                    Content="{Binding ColorModeText}"
                                     FontSize="10"/>
                             <StackPanel Grid.Column="2"
                                         Margin="5,0,0,0">
                                 <TextBlock Text="YEAR"
                                            Style="{StaticResource EditLabel}"/>
                                 <TextBox x:Name="EditYear"
+                                 Text="{Binding Editor.Year, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource EditBox}"/>
                             </StackPanel>
                         </Grid>
@@ -340,12 +353,14 @@
                                     Content="P"
                                     Background="#7f8c8d"/>
                             <TextBox x:Name="EditCoordinates"
+                                 Text="{Binding Editor.Coordinates, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource EditBox}"/>
                         </DockPanel>
 
                         <TextBlock Text="DESCRIPTION"
                                    Style="{StaticResource EditLabel}"/>
                         <TextBox x:Name="EditDesc"
+                                 Text="{Binding Editor.Description, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource EditBox}"
                                  MinHeight="50"
                                  Height="Auto"
@@ -356,6 +371,7 @@
                         <TextBlock Text="INFO"
                                    Style="{StaticResource EditLabel}"/>
                         <TextBox x:Name="EditInfo"
+                                 Text="{Binding Editor.Info, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource EditBox}"
                                  MinHeight="35"
                                  Height="Auto"
@@ -372,6 +388,7 @@
                                     Content="🔍"
                                     Background="#2980b9"/>
                             <TextBox x:Name="EditSearch"
+                                 Text="{Binding Editor.Search, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource EditBox}"/>
                         </DockPanel>
 
@@ -382,6 +399,7 @@
                                    Style="{StaticResource EditLabel}"
                                    Foreground="#c0392b"/>
                         <TextBox x:Name="EditSightTitle"
+                                 Text="{Binding Editor.SightTitle, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource EditBox}"/>
 
                         <TextBlock Text="SIGHT GPS"
@@ -393,6 +411,7 @@
                                     Content="P"
                                     Background="#c0392b"/>
                             <TextBox x:Name="EditSightCoordinates"
+                                 Text="{Binding Editor.SightCoordinates, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource EditBox}"/>
                         </DockPanel>
 
@@ -403,7 +422,8 @@
                 <Grid Grid.Row="1"
                       Margin="10,0,10,6">
 
-                    <DockPanel x:Name="NormalImagePanel">
+                    <DockPanel x:Name="NormalImagePanel"
+                               Visibility="{Binding Images.IsSingle, Converter={StaticResource BoolToVis}}">
 
                         <DockPanel DockPanel.Dock="Top"
                                    Margin="0,0,0,4">
@@ -480,7 +500,8 @@
                                         Background="#FAFAFA"
                                         BorderBrush="#E5E5E5"
                                         BorderThickness="1"/>
-                                <ItemsControl x:Name="ImageGallery">
+                                <ItemsControl x:Name="ImageGallery"
+                                              ItemsSource="{Binding Images.SingleImages}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Width="160"
@@ -508,7 +529,7 @@
 
                     <!-- Path-node view: read-only 2-per-row grid of square crops. -->
                     <DockPanel x:Name="PathNodeImagePanel"
-                               Visibility="Collapsed">
+                               Visibility="{Binding Images.IsGrid, Converter={StaticResource BoolToVis}}">
                         <TextBlock DockPanel.Dock="Top"
                                    Text="AREA IMAGES"
                                    Style="{StaticResource EditLabel}"
@@ -520,7 +541,8 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
                                           PanningMode="VerticalOnly">
-                                <ItemsControl x:Name="PathNodeImageGallery">
+                                <ItemsControl x:Name="PathNodeImageGallery"
+                                              ItemsSource="{Binding Images.GridImages}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <UniformGrid Columns="2"/>
@@ -555,7 +577,7 @@
 
                     <Button x:Name="BtnCopyPin"
                             Content="Copy Pin"
-                            Visibility="Collapsed"
+                            Visibility="{Binding IsPathMode, Converter={StaticResource BoolToVis}}"
                             Height="35"
                             Margin="10,0,10,6"
                             Background="#8e44ad"

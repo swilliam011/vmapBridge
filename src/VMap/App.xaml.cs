@@ -3,6 +3,7 @@ using System.Windows;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VMap.Imaging;
 using VMap.Map;
 using VMap.Persistence;
 using VMap.SelfTest;
@@ -37,6 +38,9 @@ public partial class App : Application
         sc.AddSingleton<WebViewFactory>();
         sc.AddSingleton<MapBridge>();
         sc.AddSingleton<MapSync>();
+        sc.AddSingleton<ProjectService>();
+        sc.AddSingleton<ThumbnailCache>();
+        sc.AddSingleton<IDialogService, DialogService>();
         sc.AddSingleton<MainViewModel>();
         sc.AddSingleton<MainWindow>();
         sc.AddSingleton<SelfTestRunner>();
@@ -49,6 +53,7 @@ public partial class App : Application
         window.Show();
 
         if (options.IsSelfTest) SelfTestRunner.Start(this, _services.GetRequiredService<SelfTestRunner>());
+        else if (options.Project is not null) _ = window.ViewModel.OpenProjectAsync(options.Project);
     }
 
     protected override void OnExit(ExitEventArgs e)
