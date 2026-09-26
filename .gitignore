@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.sandbox/
+publish/
+*.user
+TestResults/
+selftest-out/

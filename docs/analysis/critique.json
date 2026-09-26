@@ -1,0 +1,131 @@
+{
+ "verdict": "The plan can be built, and it is unusually thorough. I checked it against the original source and the real data, not just the analyst reports, and nearly all of it holds up:\n- **Bridge contract.** All 20 JS\u2192C# actions in the old dispatcher (cs:125-333) have a matching row in \u00a75.2, and every C#\u2192JS call has a replacement in \u00a75.3.\n- **Data files.** The xlsx column layout, header, cell types and single \"Locations\" sheet match all 15 real workbooks (checked read-only from temp copies with openpyxl). The areas/paths JSON key order, legacy-key counts, node and route-node totals, and folder and image counts all match the files on disk. Three HASH8 test vectors were recomputed and match.\n- **Golden exports.** The timestamps are consistent with the golden-export claims.\n- **Basemap.** OpenFreeMap is keyless with no request limits, and commercial use is allowed.\n\nThe gaps are specific rather than structural:\n- **Save fails as written.** The atomic xlsx write in \u00a74.2 names the temp file `.vmap-tmp`, and ClosedXML's `SaveAs(path)` throws for that extension. Every pin save would fail.\n- **JS field casing is unspecified.** Nothing says the C#\u2192JS payloads must keep PascalCase property names, but the ported map.html depends on them.\n- **CSV parsing.** A strict RFC 4180 parser would drop the old parser's leniency: it trimmed every value and skipped blank lines. The Prompt Builder's LLM-produced CSV depends on this.\n- **Fetch Image.** When Search is empty, the old app searched by Title (cs:934-935). The plan loses this fallback.\n- **Hint strings.** Appendix A, described as the full list of dropped strings, misses several hint and tooltip strings in searchmap.html. That breaks the user's no-hints rule.\n- **Smaller items.** Export details that are misstated, an inaccurate .NET 8 fallback claim, a MapLibre version question that npm now settles, test fixtures that can drift while the user keeps using videoMap, and a few behaviours with no parity row.\n\nOnce the fixes below are applied, the milestones are in a valid dependency order and each can be checked by building and running. The .NET 10 SDK install is correctly stated as a user action before M0.",
+ "gaps": [
+  {
+   "severity": "critical",
+   "section": "\u00a74.2 xlsx Write (atomic write) / decision 17 / M1 acceptance 3-4",
+   "issue": "The planned atomic write can never succeed. It tells XlsxStore to write '<name>.vmap-tmp' and then File.Replace it. ClosedXML's XLWorkbook.SaveAs(string path) picks the document type from the file extension and throws ArgumentException for anything other than .xlsx/.xlsm/.xltx/.xltm, so every pin save, New List and CSV-new would fail. Separately, File.Replace needs the destination to exist already, so the first write of a new file (New List, CSV file import) also fails.",
+   "evidence": "ClosedXML XLWorkbook_Save.cs (develop branch, same code path as 0.105): SaveAs(String file, SaveOptions) calls GetSpreadsheetDocumentType(file) at lines 565/575. Lines 593-615 throw \"Extension '{0}' is not supported. Supported extensions are '.xlsx', '.xlsm', '.xltx' and '.xltm'.\" Plan \u00a74.2 line 240: '`<name>.vmap-tmp` is written, then `File.Replace` swaps it in.' The old write is workbook.SaveAs(_xlsxPath) (cs:1111). NewList writes a file that does not exist yet (cs:2078), and so does CSV file mode (cs:2104-2110).",
+   "fix": "Replace the \u00a74.2 bullet with: 'Serialise with workbook.SaveAs(MemoryStream), write those bytes to \"<name>.vmap-tmp\" in the same folder (FileShare.None, flush to disk), then File.Replace(tmp, target, null) if the target exists, else File.Move(tmp, target). Never call SaveAs(string) with a non-.xlsx path.' Apply the same exists/else-Move rule to AtomicFile for areas.json/paths.json. Add to M1 acceptance 4: 'saving to a path that does not exist yet succeeds (New List case)'."
+  },
+  {
+   "severity": "major",
+   "section": "\u00a75.1 Envelopes / \u00a75.3 setPins, setAreas, setPaths / decision 8",
+   "issue": "The plan never states how the model objects inside C#\u2192JS args are serialised. The ported map.html (kept 'same function names', rendering 'verbatim') reads PascalCase properties everywhere. The envelope itself is lowercase ({cmd,id,args}), and modern code often uses JsonSerializerDefaults.Web (camelCase). If the builder does that, all pins, areas and paths render at undefined coordinates. Only Corners (tl/tr/bl, dLat/dLng) would survive, because its names are explicit attributes.",
+   "evidence": "map.html:894 item.Latitude/item.Longitude/item.ID. map.html:251-259 item.Score/item.Year. map.html:368-381 area.SizeMeters, area.Score, area.IsTL, area.Latitude, area.Corners. map.html:691-702, 777 path.Nodes, n.Latitude, n.Description, n.Info, node.IsRouteNode, path.ID. The old C# used default-options JsonSerializer.Serialize (cs:345, 1607, 1647). Only CornerOffset/AreaCorners carry explicit [JsonPropertyName] (cs:4023-4036).",
+   "fix": "Add to \u00a75.1: 'Model payloads inside args (LocationData, AreaData, PathData) are serialised with the same default JsonSerializerOptions as the data files (PascalCase, reflection-based, Thumbnail ignored), so map.html keeps reading item.ID, item.Latitude, area.Corners.tl.dLat, path.Nodes, node.IsRouteNode unchanged. Only the envelope keys (cmd, id, args, and the new-command arg names) are camelCase. Use ONE shared VMapJson.Options for files and bridge models; never JsonSerializerDefaults.Web.' Add an M2 check: stats.pins > 0 AND the first marker's LatLng equals the xlsx row."
+  },
+  {
+   "severity": "major",
+   "section": "\u00a76 A-15 (CsvParser) / M1 acceptance 8 / M7",
+   "issue": "'RFC 4180, invariant' replaces the old parser without keeping the leniency that real imports rely on. The old parser dropped completely empty lines and trimmed every field. Because it treated each quote as a toggle, it also accepted whitespace around quoted fields (1, \"Title\", \"1850\", 51.5, \u2026). A strict RFC 4180 parser would turn a blank line into an all-empty pin at 0,0, and would keep leading or trailing spaces or literal quotes in values. The main CSV source is text an LLM produced from the Prompt Builder, and LLM output often has blank lines and spaces after commas. That is a silent data regression on import.",
+   "evidence": "cs:2147-2148 splits lines, then .Where(l => l.Length > 0), which drops empty lines. cs:2175 ParseCSVLine: each '\"' toggles quoting, and every value gets .Trim(). cs:2150 header: Split(','), strip quotes, Trim. gen:273-276: the Prompt Builder tells the LLM 'output as csv with header row \u2026 data put within \"\" = Title, Year, \u2026'.",
+   "fix": "Amend A-15 and M1-8: 'CsvParser = RFC 4180 quoting (\"\" escape, quoted commas and newlines) PLUS the old leniencies. (1) Skip records whose raw line is empty, or whose fields are all empty after trimming. (2) Trim whitespace around every field, including outside a quoted field, so  \"x\" , parses as x. (3) Strip quotes from header names and trim them, matched case-insensitively. (4) Accept LF, CRLF or CR line endings. (5) Numbers: invariant, then current culture, else 0.' Add test cases: a blank line mid-file and a trailing blank line both give no extra pin; the line `1, \"St Mary, Church\", \"1850\", 51.5, -0.1` gives Title 'St Mary, Church' and Year '1850'."
+  },
+  {
+   "severity": "major",
+   "section": "\u00a76 B-10 / B-11 (Fetch Image, Fetch All Missing)",
+   "issue": "There is no row for the search-term fallback. When a pin's Search is blank, the old fetch searches by its Title. It only skips (writing lookedat.txt) when both are blank. Pins made with 'New Item here' have no Search term, so without this fallback VMap's Fetch Image and Fetch All Missing would skip them.",
+   "evidence": "cs:934-941: term = pin.Search.Trim(); if blank, term = pin.Title.Trim(); if still blank, log \"Fetch skipped for '{Title}': no search term.\", MarkLookedAt and return. The DDG URL (cs:943) is https://duckduckgo.com/?q=\"<term>\"&iar=images&iax=images&ia=images. The \ud83d\udd0d popup, by contrast, uses the Search field only and does nothing when it is empty (cs:548-549).",
+   "fix": "Add to B-10: 'Query term = Search.Trim(); if empty, Title.Trim(); if both are empty, skip (status fact) and append the ID to lookedat.txt. The query is the exact phrase \"<term>\" on https://duckduckgo.com/?q=\u2026&iar=images&iax=images&ia=images. The \ud83d\udd0d popup does not fall back to Title.' Add an M6 check: a pin with a blank Search and Title 'Big Ben' fetches an image."
+  },
+  {
+   "severity": "major",
+   "section": "Appendix A (Dropped strings) / C-34 / M10 acceptance 4 / \u00a70 no-hints rule",
+   "issue": "Appendix A calls itself the full list of strings, but it misses several usage hints and tooltips in searchmap.html. If searchmap is 'ported verbatim', these ship and break the user's standing rule of no hints, tips or tooltips.",
+   "evidence": "search:451-454 and 1371: #emptyHint 'Run the query in overpass-turbo, copy the JSON from its Data tab, then press \u201cCopy Data\u201d to convert it.' search:462-465: .hintline 'Copies the converted CSV to the clipboard, ready for \u201cImport CSV\u201d in the main app.' search:471 and 1109: the <pre id=ql> placeholder '// pick a feature type and enter a town/city above'. search:460: button label 'Copy Data (from clipboard JSON)'. Tooltips: search:391 'Top-level feature category to search', 478 'Copy the whole log to the clipboard', 481 'Clear the log', 482 'Show/hide the log', 1397 del.title 'Remove from data'. Also search:1207 'Query copied. (Automation only works inside the app.)'.",
+   "fix": "Add each of these to the Appendix A Dropped table. #emptyHint becomes an empty list. The .hintline div is removed. #ql shows an empty string when there is no query. The button label becomes 'Copy Data'. All five title= tooltips are removed. The non-host status becomes 'Query copied.'. Extend M10 acceptance 4 with a grep over the shipped wwwroot for: title=, placeholder=, 'emptyHint', 'hintline', 'pick a feature type'."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a76 C-12, C-25, C-27, C-29 (export details)",
+   "issue": "Four export rows misstate the old behaviour. (1) C-27: the TL grid is not always 5 columns; columns = min(max(count,1),5), so a TL area with 3 images gives a 3-column table. (2) C-25: when Year is blank, the 'Year: ' prefix is left out and the line is just 'GPS: lat, lng'. (3) C-12: a failed snip crop falls back to the auto capture for that node; the plan only lists ok/auto/cancel. (4) C-29: the old _exportPicSeq is an instance field that is never reset, so 'resets per document' is a change, not 'K'.",
+   "evidence": "cs:3424 columns = Math.Min(Math.Max(images.Count, 1), MaxImagesPerRow). cs:2587-2588 yearGps omits the Year part when it is blank. cs:3169-3172 plus cs:2412-2425: a null manual capture falls through to CaptureNodePinSquareJpegAsync. cs:3483 has 'private long _exportPicSeq = 0;' and nothing resets it.",
+   "fix": "C-27: 'grid columns = min(count,5), rows = ceil(count/columns), padding cells only in the last row'. C-25: 'Year: {Y}    ' is present only when Year is not blank. C-12: add 'ok, but the capture or crop throws \u2192 auto capture for that node'. C-29: change the status to C ('counter resets per document; IDs only need to be unique'). Add a 3-image TL area to the M8 synthetic test, expecting a 3-column table."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a76 B-10 / B-11 (fetch guards and progress behaviour)",
+   "issue": "Three old behaviours have no row. (1) Fetch All Missing selects each pin as it goes: the pin gets a ring without recentring, the pin list follows it, and the form loads, so the user can watch progress. (2) Fetch All Missing is refused while an area or path node is selected. (3) Fetch Image is refused for normal areas, even though areas can take dropped or pasted images.",
+   "evidence": "cs:907-915: each pin in the loop gets LoadSelectedToUI, SyncPinListSelection and highlightMarker (no recentre). cs:886-887 refuses when an area or path node is selected. cs:870: 'Select a normal pin to fetch an image (areas don't own images).' Only normal pins are candidates (cs:891-893).",
+   "fix": "Add to B-11: 'Each pin being fetched becomes the selection (auto-save first, ring without recentre, list scrolled to it, form filled). Candidates are spreadsheet pins only. The command is disabled while an area or path node is selected.' Add to B-10: 'disabled for areas, TL areas and path nodes; pins only'."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a710 Risks (the .NET 10 fallback) / decision 1 / \u00a73 VMap.slnx",
+   "issue": "The fallback 'retarget to net8.0-windows with a one-line TFM change; nothing else depends on .NET 10' is wrong. VMap.slnx needs SDK 9.0.200 or later (MSBuild 17.13), but the installed SDKs are 8.0.404 and 9.0.102. C# 14 needs the .NET 10 SDK. CommunityToolkit.Mvvm partial-property [ObservableProperty] needs C# 14 or preview.",
+   "evidence": "Task context: installed SDKs are 6.0.428, 8.0.404 and 9.0.102. Plan decision 1 (C# 14), \u00a73 line 92 (VMap.slnx), \u00a710 risk row 1.",
+   "fix": "Reword the fallback: 'If the user declines .NET 10: target net8.0-windows with SDK 9.0.102, use VMap.sln (not .slnx), LangVersion 13, field-based [ObservableProperty], and no C# 14 features (field keyword, extension members). M0 then starts after this switch.' Keep .NET 10 as the default."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a77 Vendoring / \u00a710 risk 'MapLibre and plugin version pairing'",
+   "issue": "The open question can be settled now, and Report D's premise is wrong. The latest @maplibre/maplibre-gl-leaflet (0.1.4, 16 Aug 2026) has peer maplibre-gl '^2.4.0 || ^3.3.1 || ^4.3.2 || ^5.0.0 || ^6.0.0' and ships a UMD file that reads global maplibregl. maplibre-gl latest is 6.11.2, which is ESM-only ('type':'module', exports import-only, and dist/maplibre-gl.js returns 404). The last v5 is 5.24.0, which has UMD dist/maplibre-gl.js.",
+   "evidence": "registry.npmjs.org/@maplibre%2Fmaplibre-gl-leaflet: latest 0.1.4, peerDependencies as quoted, main leaflet-maplibre-gl.js. The UMD header uses global.L and global.maplibregl. registry.npmjs.org/maplibre-gl: dist-tags latest 6.11.2 (module dist/maplibre-gl.mjs); the latest 5.x is 5.24.0 (main dist/maplibre-gl.js). cdn.jsdelivr.net/npm/maplibre-gl@6.11.2/dist/maplibre-gl.js returns 404.",
+   "fix": "In \u00a77 Vendoring, pin 'leaflet@1.9.4, maplibre-gl@5.24.0 (UMD dist/maplibre-gl.js + maplibre-gl.css), @maplibre/maplibre-gl-leaflet@0.1.4 (UMD leaflet-maplibre-gl.js), loaded as classic <script> tags'. Delete the 'plugin requires v6 / ESM' contingency. Keep M0 acceptance 7 as a record of the result."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a77 Settle rule (whenIdle) / \u00a75.3 fitPoint",
+   "issue": "whenIdle can resolve on the GL map's previous view. The plugin syncs the GL map through a 32 ms throttled 'move' handler (_throttledUpdate). A non-animated setView that changes only the centre, which is typical between consecutive nodes at captureZoom 22, fires only 'move' and no 'zoomend'. So after '2 animation frames' the GL map may not yet have been jumped to the new centre, and loaded() && areTilesLoaded() && !isMoving() can be true for the old view. The capture then shows stale tiles.",
+   "evidence": "leaflet-maplibre-gl.js 0.1.4: getEvents { move: this._throttledUpdate, \u2026 zoomend: this._zoomEnd }. this._throttledUpdate = L.Util.throttle(this._update, this.options.updateInterval /*32*/). Only _zoomEnd calls _update() synchronously. Plan \u00a77 settle step 1 waits only 2 animation frames.",
+   "fix": "Add to whenIdle: 'Vector: first call glLayer._update() synchronously (or gl.jumpTo({center: map.getCenter(), zoom: map.getZoom()-1})). Then require that gl.getCenter() is within 1e-9 of the Leaflet centre and gl.getZoom() equals map.getZoom()-1 before accepting loaded()/areTilesLoaded()/!isMoving().' Add to M8: two consecutive fitPoint captures 150 m apart at z22 give different images."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a78 Fixtures / Golden exports / M1 acceptance 2 and 6 / M8 acceptance 1",
+   "issue": "The tests read live data that the user is still changing in videoMap. M1-6 hard-codes 46 folders / 633 PNGs / 39 multi-file IDs, and M1-2 hard-codes 8 areas files / 16 paths files. The M8 golden comparison reads the churches/BOE xlsx and data folders and the golden .docx files at M8 time. Any edit the user makes to those projects in videoMap before then makes the golden match fail, or the counts wrong, for no fault in VMap.",
+   "evidence": "The data root currently holds 46 folders, 633 PNGs and 35 root PNGs, verified. churches NewMap.xlsx was modified 22/09 10:18:09, 53C48337/areas.json 22/09 10:18:40, and the golden New Path.docx 22/09 10:19:06. The user 'still uses' videoMap (task context).",
+   "fix": "At M1, New-VMapSandbox.ps1 also freezes the fixtures: it copies the CH/BOE/TH xlsx, their HASH8 folders and the two golden .docx files into VMap\\.sandbox\\fixtures\\, and records SHA-256 hashes in fixtures\\manifest.json. M8 compares only against those frozen copies. M1-2 and M1-6 compute their expected counts from a directory listing taken at test time (for example, 'indexed PNGs == files matching the name regex'), not from literals."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a76 (missing keyboard rows) / A-45",
+   "issue": "The brief says 'same shortcuts', but the parity checklist does not list the implicit keyboard behaviour. (1) Up/Down/Home/End/PageUp/PageDown in PinList and PathNodeList move the selection with full selection semantics: auto-save, form load, and for PinList a recentre to max(zoom,6). (2) Delete while a list or button has focus deletes with the confirm, but not while any TextBox (including the read-only DEBUG log) has focus. (3) Leaflet's defaults stay on: arrow-key pan, +/- zoom, Shift+drag box zoom, double-click zoom. (4) The multi-line fields accept Return, and there is no Ctrl+S.",
+   "evidence": "xaml:109-116 and 173-181: standard ListBox with SelectionChanged \u2192 PinList_SelectionChanged (cs:517-544) / PathNodeList_SelectionChanged (cs:420-444). cs:2228-2244: Delete is ignored when Keyboard.FocusedElement is a TextBox (DebugLog is a TextBox, xaml:696). map.html:126 L.map with default handlers.",
+   "fix": "Add a row: 'K-01 Keyboard: list arrow/Home/End/PgUp/PgDn change the selection through the same command as a click (auto-save, recentre for PinList only). Delete \u2192 DeleteSelected(confirm) unless focus is in any TextBox. Leaflet keyboard, boxZoom and doubleClickZoom stay at their defaults. No new shortcuts.' Add a check to M3: Down arrow in PinList saves the dirty pin and selects the next one."
+  },
+  {
+   "severity": "minor",
+   "section": "A-38 / F-07 (auto-save on window close) / M3 acceptance 7",
+   "issue": "The plan adds auto-save on window close, but says nothing about a failed save at close. A locked xlsx, a changed-on-disk refusal or a poisoned store would lose the edits silently as the window closes. The plan's own rule is that failures keep the item dirty.",
+   "evidence": "Plan A-38 note: 'Also applied to \u2026 window close'. \u00a74.2: 'If the file is locked, the save fails \u2026 the item stays dirty.' The old app has no Closing handler (xaml:1-8; cs has no Closing).",
+   "fix": "Add to A-38: 'On Closing: run the auto-save. If it fails, cancel the close and show MessageBox(\"Save failed: {reason}\", \"VMap\", OK), which states the fact only. A second close attempt with the failure still present asks Yes/No with the text \"Close without saving?\".' Add to M3-7: with the xlsx locked, closing is blocked the first time."
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a70 Ground rules vs decision 16 / \u00a74.7",
+   "issue": "\u00a70 says never to edit anything under C:\\Users\\swill\\source\\repos\\videoMap. The default data root is inside that tree (videoMap\\bin\\Debug\\net8.0-windows\\images). After M12, VMap will create <HASH8> folders, rewrite xlsx-linked JSON, append to lookedat.txt, write PNGs and create _deleted\\ subfolders there. The exception is implied, not stated, so a later builder could read the rule as forbidding the switch-over.",
+   "evidence": "Plan line 25 (\u00a70) versus plan line 79 (decision 16) and \u00a74.7 line 311 ('Inside project folders, only _deleted\\').",
+   "fix": "Add to \u00a70: 'Sole exception, and only after the user's M12 OK: the configured DataRoot, which by default is videoMap\\bin\\Debug\\net8.0-windows\\images, receives data writes (<HASH8>\\ folders, areas.json, paths.json, PNGs, lookedat.txt, _deleted\\). Nothing else under videoMap is ever written, and never any file outside images\\.' Add the same line to the Q3 text."
+  },
+  {
+   "severity": "minor",
+   "section": "Appendix A (Kept verbatim)",
+   "issue": "The window captions are missing from the kept strings, so the builder could invent new ones. They are the DDG popup's 'Search: {term}', 'Area Search' and 'Prompt Builder'. Also missing are the colour-mode button's background toggle (#d35400 in Score mode, Black in Year mode) and the Delete Image menu item's red foreground.",
+   "evidence": "cs:563 Title = \"Search: \" + term. cs:3663 Title = \"Area Search\". cs:3600 Title = \"Prompt Builder\". cs:115-117 BtnColorMode content S/Y and background #d35400/Black. xaml:554-556 MenuItem 'Delete Image' Foreground=Red.",
+   "fix": "Add to Appendix A under Kept: 'Window titles: \"VMap\", \"Search: {term}\", \"Area Search\", \"Prompt Builder\"'. Add to A-18/B-25: 'S/Y button background #d35400 in Score mode, Black in Year mode'. Add to B-09: 'Delete Image menu item in red'."
+  },
+  {
+   "severity": "minor",
+   "section": "M0 acceptance 3 / M12 acceptance 2 (host capture and blocking)",
+   "issue": "Both checks rely on intercepting network requests, but MapLibre fetches styles, tiles and glyphs from its Web Workers. WebView2's WebResourceRequested may not see requests made by workers unless a filter is registered with requestSourceKinds. If it misses them, M0-3 passes without evidence and M12-2 cannot block tiles.openfreemap.org, so the fallback test never fires.",
+   "evidence": "Plan line 784 (M0-3: 'The report lists every requested host') and line 1003 (M12-2: 'blocks tiles.openfreemap.org through WebResourceRequested'). MapLibre loads vector tiles inside its worker. The plan does not say how requests are recorded.",
+   "fix": "Specify: 'Selftests register AddWebResourceRequestedFilter(\"*\", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All) and also record the hosts seen by MapLibre's transformRequest hook, forwarded as a test-only JS_LOG. M0 must show at least one tiles.openfreemap.org request captured by the host filter; if none appears, M12-2 blocks through a transformRequest that rewrites the tile host to https://blocked.invalid/.'"
+  },
+  {
+   "severity": "minor",
+   "section": "\u00a76 B-10 (the screenshot fallback) together with \u00a74.5 save-then-purge",
+   "issue": "The Fetch fallback still screenshot-crops the DDG view, but now saves through the ID-bound path that moves the pin's existing images to _deleted\\. If DDG serves a bot-check or blank page (the F-17 failure mode), an explicit Fetch Image replaces a good image with a crop of that page. The old app never purged on fetch, so a bad fetch could not replace a good image.",
+   "evidence": "cs:1008-1015: the old fetch writes a new file without PurgeImagesFor, so the older image stays first (cs:1252-1254). Plan B-10: '\u2026download and save with a purge. Falls back to the old screenshot crop\u2026'. Plan F-17: 'saves blank shots'.",
+   "fix": "Add to B-10: 'The fallback crop is saved only if it passes the non-blank check (more than 200 distinct colours, no single colour over 90%). Otherwise record \"Fetch failed: no result\" (status and log), write lookedat.txt, and leave the existing images untouched. Never interact with a DDG bot-check page.'"
+  },
+  {
+   "severity": "minor",
+   "section": "M10 acceptance 3 (Copy Data self-test)",
+   "issue": "Inside the host, clicking 'Copy Data' does not read the clipboard straight away. It posts MACRO_DATA_COPY, which clicks into the cross-origin overpass-turbo iframe and sends Ctrl+A/Ctrl+C, overwriting the clipboard the test just loaded with sample JSON. The acceptance, as worded, would test whatever the iframe happens to contain.",
+   "evidence": "search:1692-1712: in the host, elCopy posts MACRO_DATA_COPY, and processClipboardData runs only when the host calls window.__onDataCopied. cs:3915-3937 clicks the Data tab and pane, sends Ctrl+A and Ctrl+C, then calls __onDataCopied.",
+   "fix": "Reword M10-3: 'The selftest puts the sample JSON on the clipboard and then calls window.__onDataCopied() directly through ExecuteScriptAsync, which exercises READ_CLIPBOARD \u2192 __deliverClipboard \u2192 buildCsv \u2192 COPY without the macro. It must not click #copyData.' The macro path stays a manual check (M10-5)."
+  }
+ ]
+}

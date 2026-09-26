@@ -1,0 +1,86 @@
+using System.Windows;
+using System.Windows.Threading;
+using VMap.Map;
+using VMap.Services;
+using VMap.Views;
+
+namespace VMap.SelfTest;
+
+public interface ISelfTestScenario
+{
+    string Name { get; }
+    Task RunAsync(SelfTestContext ctx);
+}
+
+/// <summary>
+/// Runs one scenario against the real window (docs §8), writes report.json plus any
+/// screenshots to --out, and exits 0 only if every check passed.
+/// </summary>
+public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBridge bridge, WebViewFactory factory, LogService log)
+{
+    private static readonly TimeSpan Watchdog = TimeSpan.FromMinutes(4);
+
+    private static readonly Dictionary<string, Func<ISelfTestScenario>> Scenarios = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["m0-map"] = () => new Scenarios.M0MapScenario(),
+    };
+
+    public async Task<int> RunAsync()
+    {
+        string outDir = options.OutDir ?? Path.Combine(AppContext.BaseDirectory, "selftest-out", options.SelfTest!);
+        Directory.CreateDirectory(outDir);
+        var ctx = new SelfTestContext
+        {
+            Window = window,
+            Bridge = bridge,
+            Factory = factory,
+            Options = options,
+            OutDir = outDir,
+            Report = new SelfTestReport { Scenario = options.SelfTest! }
+        };
+        bridge.JsLog += data =>
+        {
+            if (data.TryGetProperty("kind", out var k) && k.GetString() == "request" &&
+                data.TryGetProperty("url", out var u) && Uri.TryCreate(u.GetString(), UriKind.Absolute, out var uri))
+            {
+                ctx.Report.PageReportedHosts[uri.Host] = ctx.Report.PageReportedHosts.GetValueOrDefault(uri.Host) + 1;
+            }
+        };
+
+        if (!Scenarios.TryGetValue(options.SelfTest!, out var make))
+        {
+            ctx.Check("scenario exists", false, $"unknown scenario '{options.SelfTest}'");
+        }
+        else
+        {
+            try
+            {
+                await make().RunAsync(ctx).WaitAsync(Watchdog);
+            }
+            catch (Exception ex)
+            {
+                ctx.Check("scenario completed", false, $"{ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        await ctx.WriteReportAsync();
+        log.Log($"Selftest {options.SelfTest}: {ctx.Report.Result} ({ctx.Report.Checks.Count(c => c.Pass)}/{ctx.Report.Checks.Count}) -> {outDir}");
+        return ctx.Report.Passed ? 0 : 1;
+    }
+
+    public static void Start(App app, SelfTestRunner runner)
+    {
+        app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
+        {
+            int code = 2;
+            try
+            {
+                code = await runner.RunAsync();
+            }
+            finally
+            {
+                app.Shutdown(code);
+            }
+        });
+    }
+}

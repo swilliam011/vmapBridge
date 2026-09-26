@@ -1,0 +1,2 @@
+# Vendored libraries are recorded by SHA-256 in lib/VERSIONS.md: keep them byte-exact.
+src/VMap/wwwroot/lib/** -text

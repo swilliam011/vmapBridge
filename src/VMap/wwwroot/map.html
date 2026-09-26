@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>VMap</title>
+    <link rel="stylesheet" href="lib/leaflet/1.9.4/leaflet.css" />
+    <link rel="stylesheet" href="lib/maplibre-gl/5.24.0/maplibre-gl.css" />
+    <script src="lib/leaflet/1.9.4/leaflet.js"></script>
+    <script src="lib/maplibre-gl/5.24.0/maplibre-gl.js"></script>
+    <script src="lib/maplibre-gl-leaflet/0.1.4/leaflet-maplibre-gl.js"></script>
+    <script src="js/vmap-bridge.js"></script>
+    <script src="js/basemap.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+            background: #eee;
+        }
+
+        #custom-menu {
+            display: none;
+            position: absolute;
+            z-index: 10000;
+            background: white;
+            border: 1px solid #ccc;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.2);
+            border-radius: 4px;
+            padding: 5px 0;
+            min-width: 150px;
+        }
+
+        .menu-item {
+            padding: 8px 15px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #333;
+        }
+
+            .menu-item:hover {
+                background-color: #3498db;
+                color: white;
+            }
+
+        /* Manual snip capture (path export). #snip-banner floats over the map while the
+           export waits for the user; everything is hidden again BEFORE the result is
+           posted, so none of this UI ever appears in the capture itself. */
+        #snip-banner {
+            display: none;
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20000;
+            background: rgba(30, 30, 30, 0.93);
+            color: #fff;
+            border-radius: 6px;
+            padding: 10px 16px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+            font-size: 13px;
+            max-width: 72%;
+            text-align: center;
+        }
+
+            #snip-banner .snip-label {
+                font-weight: bold;
+                font-size: 14px;
+                margin-bottom: 8px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            #snip-banner button {
+                font-size: 13px;
+                padding: 5px 14px;
+                margin: 0 4px;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                color: #fff;
+            }
+
+        #snip-btn-auto {
+            background: #666;
+        }
+
+            #snip-btn-auto:hover {
+                background: #555;
+            }
+
+        #snip-btn-cancel {
+            background: #c0392b;
+        }
+
+            #snip-btn-cancel:hover {
+                background: #a93226;
+            }
+
+        #snip-rect {
+            display: none;
+            position: absolute;
+            z-index: 19000;
+            border: 2px dashed #fff;
+            outline: 1px solid rgba(0,0,0,0.65);
+            background: rgba(52, 152, 219, 0.12);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div><div id="custom-menu"></div>
+    <script>
+        // `map` stays a top-level var: the capture code and the ported videoMap functions
+        // address it directly (videoMap's map:126).
+        var map = L.map('map', { zoomControl: false, maxZoom: 22 }).setView([20, 0], 2);
+        L.control.zoom({ position: 'topright' }).addTo(map);
+        map.createPane('sightsPane'); map.getPane('sightsPane').style.zIndex = 350; map.getPane('sightsPane').style.pointerEvents = 'none';
+        map.createPane('areasPane'); map.getPane('areasPane').style.zIndex = 340;
+        map.createPane('pathPinsPane'); map.getPane('pathPinsPane').style.zIndex = 400;
+        map.createPane('pathLinesPane'); map.getPane('pathLinesPane').style.zIndex = 345;
+
+        // ── Host commands (§5.3) ─────────────────────────────────────────────
+        vmap.on('setBasemap', function (a) {
+            vmap.basemap.set(map, a.provider);
+            return { id: a.provider.id };
+        });
+
+        vmap.on('stats', function () {
+            var p = vmap.basemap.current();
+            var c = map.getCenter();
+            return {
+                pins: 0, areas: 0, paths: 0, nodes: 0, selection: null,
+                basemap: p ? p.id : null,
+                tileErrors: vmap.basemap.errorCount(),
+                zoom: map.getZoom(), lat: c.lat, lng: c.lng,
+                dpr: window.devicePixelRatio || 1,
+                vw: window.innerWidth, vh: window.innerHeight
+            };
+        });
+
+        vmap.on('whenIdle', function (a) {
+            return vmap.basemap.whenIdle(map, a.timeoutMs || 8000);
+        });
+
+        vmap.on('fitPoint', function (a) {
+            var p = vmap.basemap.current();
+            var z = (a.zoom === null || a.zoom === undefined) ? (p ? p.captureZoom : 22) : a.zoom;
+            map.setView([a.lat, a.lng], z, { animate: false });
+            return { zoom: map.getZoom() };
+        });
+
+        vmap.on('fitBounds', function (a) {
+            var pad = a.pad || 0;
+            map.fitBounds([[a.s, a.w], [a.n, a.e]], { padding: [pad, pad], animate: false });
+            return { zoom: map.getZoom() };
+        });
+
+        vmap.on('getView', function () {
+            var c = map.getCenter();
+            return { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
+        });
+
+        vmap.on('setView', function (a) {
+            map.setView([a.lat, a.lng], a.zoom, { animate: false });
+            return { zoom: map.getZoom() };
+        });
+
+        vmap.ready('map');
+    </script>
+</body>
+</html>

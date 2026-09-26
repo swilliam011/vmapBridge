@@ -1,0 +1,62 @@
+[
+  {
+    "id": "ofm-liberty",
+    "name": "OpenFreeMap Liberty",
+    "kind": "vector",
+    "style": "https://tiles.openfreemap.org/styles/liberty",
+    "attribution": "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>",
+    "nativeMaxZoom": 14,
+    "maxZoom": 22,
+    "captureZoom": 22,
+    "optIn": false,
+    "fallback": "osm"
+  },
+  {
+    "id": "ofm-bright",
+    "name": "OpenFreeMap Bright",
+    "kind": "vector",
+    "style": "https://tiles.openfreemap.org/styles/bright",
+    "attribution": "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>",
+    "nativeMaxZoom": 14,
+    "maxZoom": 22,
+    "captureZoom": 22,
+    "optIn": false,
+    "fallback": "osm"
+  },
+  {
+    "id": "ofm-positron",
+    "name": "OpenFreeMap Positron",
+    "kind": "vector",
+    "style": "https://tiles.openfreemap.org/styles/positron",
+    "attribution": "<a href=\"https://openfreemap.org\">OpenFreeMap</a> © <a href=\"https://www.openmaptiles.org/\">OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>",
+    "nativeMaxZoom": 14,
+    "maxZoom": 22,
+    "captureZoom": 22,
+    "optIn": false,
+    "fallback": "osm"
+  },
+  {
+    "id": "osm",
+    "name": "OpenStreetMap",
+    "kind": "raster",
+    "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "attribution": "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors",
+    "nativeMaxZoom": 19,
+    "maxZoom": 22,
+    "captureZoom": 22,
+    "optIn": false,
+    "fallback": null
+  },
+  {
+    "id": "esri-imagery",
+    "name": "Esri World Imagery",
+    "kind": "raster",
+    "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    "attribution": "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    "nativeMaxZoom": 19,
+    "maxZoom": 22,
+    "captureZoom": 22,
+    "optIn": true,
+    "fallback": "osm"
+  }
+]
