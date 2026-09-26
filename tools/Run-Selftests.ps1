@@ -28,7 +28,8 @@ $runs = @(
     @('m4-areas', 'CH', @()),
     @('m5-paths', 'BOE', @()),
     @('m5-paths', 'CH', @()),
-    @('m6-images', 'TH', @())
+    @('m6-images', 'TH', @()),
+    @('m7-csv', 'TH', @())
 )
 
 $failed = 0

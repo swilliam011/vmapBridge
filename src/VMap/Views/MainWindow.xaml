@@ -285,6 +285,7 @@
                             </Grid.ColumnDefinitions>
                             <Button Grid.Column="0"
                                     x:Name="BtnImportCsv"
+                                    Command="{Binding ImportCsvCommand}"
                                     Content="Import CSV (.csv)"
                                     Height="35"
                                     Background="#9b59b6"

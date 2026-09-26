@@ -578,6 +578,7 @@
             selection: { pin: ringPin, area: selectedAreaId, path: selectedPathId, node: ringNodeId },
             sight: sightCircle ? { lat: sightCircle.getLatLng().lat, lng: sightCircle.getLatLng().lng } : null,
             pastePinAvailable: pastePinAvailable,
+            bounds: (function () { var b = map.getBounds(); return { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }; })(),
             mode: lastPins.mode
         };
     };

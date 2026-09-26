@@ -10,6 +10,13 @@ public interface IDialogService
 {
     string? OpenXlsx(string? initialFolder);
     string? SaveXlsx(string? initialFolder, string defaultName);
+    string? OpenCsv(string? initialFolder);
+
+    /// <summary>
+    /// A choice between labelled buttons, with no explanatory body text (docs §2 decision 20).
+    /// Returns the chosen option's index, or -1 for Cancel.
+    /// </summary>
+    int Choose(string caption, params string[] options);
 
     /// <summary>A Yes/No question; true for Yes.</summary>
     bool Confirm(string text, string caption);
@@ -39,6 +46,15 @@ public sealed class DialogService : IDialogService
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
     }
+
+    public string? OpenCsv(string? initialFolder)
+    {
+        var dlg = new OpenFileDialog { Filter = "CSV files (*.csv)|*.csv" };
+        if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
+    }
+
+    public int Choose(string caption, params string[] options) => Views.ChoiceDialog.Show(Owner, caption, options);
 
     public bool Confirm(string text, string caption) =>
         (Owner is null ? MessageBox.Show(text, caption, MessageBoxButton.YesNo) : MessageBox.Show(Owner, text, caption, MessageBoxButton.YesNo)) == MessageBoxResult.Yes;

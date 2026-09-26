@@ -8,11 +8,26 @@ public sealed class TestDialogService : IDialogService
     public Queue<string?> OpenAnswers { get; } = new();
     public Queue<string?> SaveAnswers { get; } = new();
     public Queue<bool> ConfirmAnswers { get; } = new();
+    public Queue<string?> CsvAnswers { get; } = new();
+    public Queue<int> ChoiceAnswers { get; } = new();
     public List<string> Asked { get; } = [];
     public List<string> Informed { get; } = [];
     public List<string> Urls { get; } = [];
 
     public string? OpenXlsx(string? initialFolder) => OpenAnswers.Count > 0 ? OpenAnswers.Dequeue() : null;
+
+    public string? OpenCsv(string? initialFolder)
+    {
+        Asked.Add("open csv");
+        return CsvAnswers.Count > 0 ? CsvAnswers.Dequeue() : null;
+    }
+
+    /// <summary>Cancel (-1) unless an answer was queued.</summary>
+    public int Choose(string caption, params string[] options)
+    {
+        Asked.Add($"{caption}: {string.Join("|", options)}");
+        return ChoiceAnswers.Count > 0 ? ChoiceAnswers.Dequeue() : -1;
+    }
 
     public string? SaveXlsx(string? initialFolder, string defaultName)
     {

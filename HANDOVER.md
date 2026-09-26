@@ -13,8 +13,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M4 | Areas | **DONE** (m4-areas PASS 12/12) | 26/09/2026 |
 | M5 | Paths | **DONE** (m5-paths PASS 14/14 on BOE and CH) | 26/09/2026 |
 | M6 | Images | **DONE** (m6-images PASS 13/13) | 26/09/2026 |
-| M7 | CSV import | next | |
-| M8 | Export (auto) + capture infrastructure | | |
+| M7 | CSV import | **DONE** (m7-csv PASS 8/8) | 26/09/2026 |
+| M8 | Export (auto) + capture infrastructure | next | |
 | M9 | Export (manual snip) | | |
 | M10 | Area Search window | | |
 | M11 | Prompt Builder | | |
@@ -239,6 +239,32 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 ### Manual check for the user
 
 - **Drag from the search popup:** open 🔍 on a pin, drag a result image into the image box, and confirm it is saved. This needs Chromium's own drag-out, which can't be scripted from inside the app.
+
+## M7: what was built
+
+- **`Views\ChoiceDialog`** (through `IDialogService.Choose`). A caption and labelled buttons plus Cancel, with **no body text**. Esc or closing it counts as Cancel. Import CSV uses File / Clipboard / Cancel, and M8 reuses it for Manual / Auto / Cancel.
+- **`Domain\CsvImport`.**
+  - `FixIds` (file import): the CSV's IDs are kept, and blank or repeated IDs get max+1, counting image IDs in the target sidecar (F-13).
+  - `Renumber` (clipboard import): max+1 over the project's pins and image names.
+  - `ReadText` reads shared (the file can be open in Excel) and is BOM-aware.
+- **`MainViewModel.Csv.cs`.**
+  - **File import:** the CSV is parsed and validated **before** anything switches (F-46). Then ConfirmLeave, then the "data.xlsx" save dialog, which opens in the CSV's folder. The xlsx is written atomically and `X_data\images\` created, then the project opens with the map fitted to the pins. An existing xlsx path reuses its sidecar.
+  - **Clipboard import** needs an open project. It auto-saves the form first, appends the rows with fresh IDs, saves, and redraws.
+  - Both paths report facts to the status line: "No project open.", "No data rows in X.", "Added N item(s) from clipboard.", "Imported N row(s) into X; k new ID(s)."
+- **`map-layers.js` `mapState.bounds`** is used by the fit check.
+- `IDialogService` gained `OpenCsv` and `Choose`, and `TestDialogService` answers both.
+
+## M7: results (26/09/2026)
+
+- **`m7-csv`: 8/8.**
+  - No project open: nothing happens except the status fact.
+  - The choice is "Import CSV: File|Clipboard".
+  - File import with IDs 7, blank, 7, 3, 10 produced **7, 11, 12, 3, 10**. `data_data\images` was created and the map fits all five pins.
+  - A CSV with no rows left the project, the xlsx and the dialogs untouched.
+  - The searchmap-style clipboard CSV came in as IDs 13 and 14, with `Hall, "Old"` and `1 High St, Luton, LU1` exact.
+  - The LLM-style CSV (blank lines, spaces after commas, apostrophes) gave exactly 2 rows with trimmed values.
+  - Cancel changes nothing.
+- **Unit tests.** 102 green, including 3 CsvImportTests. The full suite of 11 runs passes (161 checks).
 
 ## Deviations from the plan
 
