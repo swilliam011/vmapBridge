@@ -53,8 +53,8 @@ public sealed class TestDialogService : IDialogService
 
     public void OpenUrl(string url) => Urls.Add(url);
 
-    /// <summary>Scripted answers are instant: no dialog is ever up.</summary>
-    public bool IsShowing => false;
+    /// <summary>Scripted answers are instant; tests can stage a modal operation.</summary>
+    public bool IsShowing { get; set; }
 }
 
 public sealed class TestClipboardService : IClipboardService

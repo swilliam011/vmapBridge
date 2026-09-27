@@ -4,6 +4,16 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 
 ## Milestones
 
+### Direct local MCP bridge (27/09/2026)
+
+Implemented in an isolated Codex worktree, based on `f384a25` including live reload. The source checkout was clean and unchanged. No real user maps were opened or modified; all tests used new projects or copied frozen fixtures under this worktree's `.sandbox`.
+
+- `VMap.Mcp` is a local stdio MCP adapter; `VMap.Bridge` contains the bounded transport, tool catalog and validation. Opt-in `VMap --bridge <endpoint>` owns a current-user-only named pipe. UI-dispatched operations reuse app models, IDs, saving and map refresh. There is no external XLSX editing wrapper.
+- Nine tools: app state, paginated lists, exact item reads, project create/open, pin create/patch, normal/TL area creation, selection/focus (including path nodes). Project tokens and revision checks prevent wrong-project/stale writes; session receipts prevent duplicate retries. Busy/dirty/pending-save states refuse mutations. Saved application state and map-page acknowledgement are distinct.
+- Paths are readable/selectable; structural path edits, images/fetch, CSV, search/prompt tools, export, area reshaping/deletion and push subscriptions remain future work. Full scope, retry limits, transport limits and extension boundaries: `docs/LOCAL-MCP.md`.
+- Added repeatable `m14-bridge` selftest through the actual MCP subprocess, plus validation unit tests. Fresh results: build 0 warnings/errors; unit tests **149/149**, bridge **31/31**, existing live reload **8/8**, existing editing **20/20**. Reports are under `.sandbox/m14-bridge-final`, `.sandbox/bridge-regression-live/report`, `.sandbox/bridge-regression-edit/report`.
+- Registered global Codex MCP server `vmap` to this worktree's built adapter with endpoint `desktop`. A normal visible bridge-enabled app was left running on `.sandbox/bridge-demo-20260927-110128/BridgeDemo.xlsx` with two pins created through MCP. Restart Codex's MCP server or restart Codex/open a new chat to load tools. Existing desktop shortcut and source checkout are not replaced. Setup/start/read-only smoke scripts are in `tools/*VMap*Bridge*.ps1` and `tools/Connect-VMapCodex.ps1`.
+
 | M | Name | State | Date |
 |---|---|---|---|
 | M0 | Skeleton + keyless map | **DONE** (selftest PASS on ofm-liberty and osm) | 26/09/2026 |

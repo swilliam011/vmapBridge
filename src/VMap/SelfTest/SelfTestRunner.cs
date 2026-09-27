@@ -39,6 +39,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m12-fallback"] = () => new Scenarios.M12FallbackScenario(),
         ["m12-cycle"] = () => new Scenarios.M12CycleScenario(),
         ["m13-live"] = () => new Scenarios.M13LiveScenario(),
+        ["m14-bridge"] = () => new Scenarios.M14BridgeScenario(),
     };
 
     public async Task<int> RunAsync()

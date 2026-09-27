@@ -44,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject
         _thumbs = thumbs;
         _clipboard = clipboard;
         _live = live;
+        _automationMap = bridge;
         Images = new ImagePanelViewModel(thumbs);
         map.StateRequested += PushAll;
         bridge.MessageReceived += OnMapMessage;
@@ -124,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task<bool> OpenProjectAsync(string xlsxPath)
     {
+        if (IsLoading) { Status.Set("A project is already loading."); return false; }
         IsLoading = true;
         LoadProgress = 0;
         string? error;

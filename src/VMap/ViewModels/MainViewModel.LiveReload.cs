@@ -42,7 +42,7 @@ public sealed partial class MainViewModel
     public async Task LiveTickAsync()
     {
         var p = Project;
-        if (!LiveReloadEnabled || _liveChecking || p is null || LiveBusy) return;
+        if (!LiveReloadEnabled || _liveChecking || _bridgeExecuting || p is null || LiveBusy) return;
         _liveChecking = true;
         try
         {

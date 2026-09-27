@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\VMap.Bridge\VMap.Bridge.csproj" />
     <InternalsVisibleTo Include="VMap.Tests" />
   </ItemGroup>
 

@@ -18,6 +18,7 @@ public partial class App : Application
 {
     private ServiceProvider? _services;
     private LogService? _log;
+    private LocalBridgeServer? _localBridge;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -68,6 +69,18 @@ public partial class App : Application
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+        if (options.BridgeEndpoint is { } endpoint)
+        {
+            try
+            {
+                _localBridge = new LocalBridgeServer(endpoint, window.ViewModel, Dispatcher, _log);
+                _log.Log($"Local bridge enabled: {endpoint}.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                window.ViewModel.Status.Set("Local bridge unavailable: " + ex.Message);
+            }
+        }
 
         if (options.IsSelfTest) SelfTestRunner.Start(this, _services.GetRequiredService<SelfTestRunner>());
         else if (options.Project is not null) _ = window.ViewModel.OpenProjectAsync(options.Project);
@@ -75,6 +88,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _localBridge?.Dispose();
         _services?.Dispose();
         base.OnExit(e);
     }

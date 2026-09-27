@@ -9,6 +9,7 @@ public sealed record AppOptions
     public string? Basemap { get; init; }
     public string? Culture { get; init; }
     public bool DevTools { get; init; }
+    public string? BridgeEndpoint { get; init; }
 
     /// <summary>Another settings.json (tests: a restart that shares one file).</summary>
     public string? Settings { get; init; }
@@ -33,6 +34,7 @@ public sealed record AppOptions
                 "--basemap" => o with { Basemap = Next() },
                 "--culture" => o with { Culture = Next() },
                 "--devtools" => o with { DevTools = true },
+                "--bridge" => o with { BridgeEndpoint = Next() },
                 "--settings" => o with { Settings = Next() },
                 "--block-host" => o with { BlockHost = Next() },
                 _ => o

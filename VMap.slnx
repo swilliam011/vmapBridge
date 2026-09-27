@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/VMap/VMap.csproj" />
+    <Project Path="src/VMap.Bridge/VMap.Bridge.csproj" />
+    <Project Path="src/VMap.Mcp/VMap.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VMap.Tests/VMap.Tests.csproj" />
