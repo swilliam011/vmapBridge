@@ -134,8 +134,10 @@
     <script>
 
         // ── Host commands (§5.3) ─────────────────────────────────────────────
+        vmap.basemap.hookPicker(map);
         vmap.on('setBasemap', function (a) {
             vmap.basemap.set(map, a.provider);
+            vmap.basemap.updatePicker(map, a.choices || [{ id: a.provider.id, name: a.provider.name }], a.provider.id);
             return { id: a.provider.id };
         });
 
@@ -147,6 +149,7 @@
                 pins: st.pins, areas: st.areas, paths: st.paths, nodes: st.nodes, selection: st.selection,
                 basemap: p ? p.id : null,
                 tileErrors: vmap.basemap.errorCount(),
+                picker: vmap.basemap.pickerState(),
                 zoom: map.getZoom(), lat: c.lat, lng: c.lng,
                 dpr: window.devicePixelRatio || 1,
                 vw: window.innerWidth, vh: window.innerHeight

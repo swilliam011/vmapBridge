@@ -34,6 +34,10 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m9-snip"] = () => new Scenarios.M9SnipScenario(),
         ["m10-search"] = () => new Scenarios.M10SearchScenario(),
         ["m11-prompt"] = () => new Scenarios.M11PromptScenario(),
+        ["m12-basemap"] = () => new Scenarios.M12BasemapScenario(),
+        ["m12-restart"] = () => new Scenarios.M12RestartScenario(),
+        ["m12-fallback"] = () => new Scenarios.M12FallbackScenario(),
+        ["m12-cycle"] = () => new Scenarios.M12CycleScenario(),
     };
 
     public async Task<int> RunAsync()

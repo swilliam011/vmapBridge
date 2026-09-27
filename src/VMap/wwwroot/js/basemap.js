@@ -9,26 +9,33 @@
         provider: null,     // the basemaps.json entry in use
         layer: null,        // L.maplibreGL or L.tileLayer
         errors: [],         // timestamps of tile/style errors
-        okSince: 0,         // time of the last successful tile load
+        okAt: null,         // time of the last successful tile load; null = none yet
+        styleLoaded: false, // the vector style JSON arrived
         reported: false     // BASEMAP_STATUS 'failing' already sent for this provider
     };
 
     function now() { return performance.now(); }
 
-    // Eight errors inside 15 s with no successful load, or a style failure, means the
-    // provider is down; the host then switches to the provider's fallback (§7).
+    // The provider is down, and the host switches to its fallback (§7), when:
+    //  - the style or a source (TileJSON) fails: nothing can draw at all;
+    //  - eight errors fall inside 15 s with no successful load in those 15 s;
+    //  - it has never delivered a tile since it was set and four requests have failed.
+    //    A start-up world view needs only 4-6 tiles, so eight could never be reached there,
+    //    and MapLibre does not retry failed tiles, so no more errors would come.
     function noteError(kind, detail) {
         var t = now();
         state.errors.push(t);
         state.errors = state.errors.filter(function (x) { return t - x <= 15000; });
-        var failing = kind === 'style' || (state.errors.length >= 8 && t - state.okSince > 15000);
-        if (failing && !state.reported && state.provider) {
+        var fatal = kind === 'style' || kind === 'source';
+        var never = state.okAt === null && state.errors.length >= 4;
+        var down = state.errors.length >= 8 && (state.okAt === null || t - state.okAt > 15000);
+        if ((fatal || never || down) && !state.reported && state.provider) {
             state.reported = true;
-            vmap.post('BASEMAP_STATUS', { id: state.provider.id, state: 'failing', errors: state.errors.length, detail: String(detail || '') });
+            vmap.post('BASEMAP_STATUS', { id: state.provider.id, state: 'failing', kind: kind, errors: state.errors.length, detail: String(detail || '') });
         }
     }
 
-    function noteOk() { state.okSince = now(); }
+    function noteOk() { state.okAt = now(); }
 
     function removeCurrent(map) {
         if (state.layer) {
@@ -48,7 +55,8 @@
         removeCurrent(map);
         state.provider = provider;
         state.errors = [];
-        state.okSince = now();
+        state.okAt = null;
+        state.styleLoaded = false;
         state.reported = false;
         map.setMaxZoom(provider.maxZoom || 22);
 
@@ -61,10 +69,15 @@
             });
             layer.addTo(map);
             var gl = layer.getMaplibreMap();
+            gl.on('style.load', function () { state.styleLoaded = true; });
             gl.on('error', function (e) {
                 var msg = e && e.error ? (e.error.message || String(e.error)) : 'error';
-                // A style that fails to load leaves nothing to draw at all.
-                noteError(gl.isStyleLoaded() ? 'tile' : 'style', msg);
+                // A failed tile carries e.tile; a failed source (TileJSON) only e.sourceId.
+                // Without either, it is the style itself until the style has loaded, and a
+                // sprite or glyph request after that. (isStyleLoaded() is false while tiles
+                // are still loading, so it cannot tell a tile error from a style error.)
+                var kind = e && e.tile ? 'tile' : e && e.sourceId ? 'source' : state.styleLoaded ? 'tile' : 'style';
+                noteError(kind, msg);
             });
             gl.on('data', function (e) { if (e && e.dataType === 'source' && e.tile) noteOk(); });
             // MapLibre fires 'idle' after the last frame of any camera move, tile load or
@@ -161,8 +174,77 @@
         });
     }
 
+    // ── Picker (§7): a Leaflet layers control under the zoom control ──────────
+    // Its entries are empty placeholder layers: basemap.js owns the real base layer, and
+    // the host decides (BASEMAP_CHOSEN → save → setBasemap). The radio is re-synced to
+    // the active provider on every setBasemap, including a fallback.
+    var picker = { control: null, key: '', dummies: {}, syncing: false };
+
+    function updatePicker(map, choices, activeId) {
+        var key = choices.map(function (c) { return c.id; }).join('|');
+        if (!picker.control || picker.key !== key) {
+            if (picker.control) {
+                map.removeControl(picker.control);
+                Object.keys(picker.dummies).forEach(function (id) { map.removeLayer(picker.dummies[id]); });
+            }
+            picker.dummies = {};
+            var base = {};
+            choices.forEach(function (c) {
+                var d = L.layerGroup();
+                d._vmapBasemap = c.id;
+                picker.dummies[c.id] = d;
+                base[c.name] = d;
+            });
+            picker.control = L.control.layers(base, null, { position: 'topright', collapsed: true }).addTo(map);
+            picker.key = key;
+            if (vmap.isExporting && vmap.isExporting()) picker.control.getContainer().style.display = 'none';
+        }
+        picker.syncing = true;
+        try {
+            Object.keys(picker.dummies).forEach(function (id) {
+                var d = picker.dummies[id];
+                if (id === activeId) { if (!map.hasLayer(d)) map.addLayer(d); }
+                else if (map.hasLayer(d)) map.removeLayer(d);
+            });
+        } finally {
+            picker.syncing = false;
+        }
+    }
+
+    function hookPicker(map) {
+        map.on('baselayerchange', function (e) {
+            if (picker.syncing || !e.layer || !e.layer._vmapBasemap) return;
+            if (vmap.isExporting && vmap.isExporting()) return;   // the provider is locked for an export
+            vmap.post('BASEMAP_CHOSEN', { id: e.layer._vmapBasemap });
+        });
+    }
+
+    function showPicker(visible) {
+        if (!picker.control) return;
+        picker.control.collapse();
+        picker.control.getContainer().style.display = visible ? '' : 'none';
+    }
+
+    function pickerState() {
+        if (!picker.control) return null;
+        var box = picker.control.getContainer();
+        var names = Array.prototype.map.call(box.querySelectorAll('.leaflet-control-layers-base label'), function (l) { return l.textContent.trim(); });
+        var checked = box.querySelector('.leaflet-control-layers-base input:checked');
+        return {
+            names: names,
+            checked: checked ? checked.parentNode.textContent.trim() : null,
+            visible: box.style.display !== 'none',
+            corner: box.parentNode ? box.parentNode.className : '',
+            index: Array.prototype.indexOf.call(box.parentNode.children, box)
+        };
+    }
+
     vmap.basemap = {
         set: set,
+        updatePicker: updatePicker,
+        hookPicker: hookPicker,
+        showPicker: showPicker,
+        pickerState: pickerState,
         whenIdle: whenIdle,
         current: function () { return state.provider; },
         errorCount: function () { return state.errors.length; }

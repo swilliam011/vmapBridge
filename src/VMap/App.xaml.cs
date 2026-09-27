@@ -33,8 +33,9 @@ public partial class App : Application
         sc.AddSingleton(_log);
         sc.AddLogging(b => b.ClearProviders().AddProvider(_log));
         sc.AddSingleton<StatusService>();
-        // Selftests never touch the user's settings.json.
-        sc.AddSingleton(_ => new SettingsStore(options.IsSelfTest ? Path.Combine(Path.GetTempPath(), "vmap-selftest-settings.json") : null));
+        // Selftests never touch the user's settings.json: each run gets its own, beside its report.
+        sc.AddSingleton(_ => new SettingsStore(options.Settings
+            ?? (options.IsSelfTest ? Path.Combine(options.OutDir ?? Path.GetTempPath(), options.OutDir is null ? "vmap-selftest-settings.json" : "settings.json") : null)));
         sc.AddSingleton(_ => new BasemapCatalog(Path.Combine(WebViewFactory.WwwRoot, "config", "basemaps.json")));
         sc.AddSingleton<WebViewFactory>();
         sc.AddSingleton<MapBridge>();

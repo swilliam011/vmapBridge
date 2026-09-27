@@ -58,15 +58,40 @@ public sealed class FoundationTests : IDisposable
     }
 
     [Fact]
+    public void BasemapCatalog_PickerListsOnlyKeylessUnlessEsriEnabled()
+    {
+        var cat = new BasemapCatalog(Path.Combine(WebViewFactory.WwwRoot, "config", "basemaps.json"));
+        Assert.Equal(["ofm-liberty", "ofm-bright", "ofm-positron", "osm"], cat.Visible(optInEnabled: false).Select(p => p.Id));
+        Assert.Equal("esri-imagery", cat.Visible(optInEnabled: true).Last().Id);
+        Assert.Equal("ofm-liberty", cat.Resolve("no-such-provider", optInEnabled: true).Id);
+        // Every vector provider falls back to the raster OSM, which has no fallback of its own.
+        Assert.All(cat.All.Where(p => p.IsVector), p => Assert.Equal("osm", p.Fallback));
+        Assert.Null(cat.Find("osm")!.Fallback);
+    }
+
+    [Theory]
+    [InlineData("tiles.openfreemap.org", "https://tiles.openfreemap.org/styles/liberty", true)]
+    [InlineData("tiles.openfreemap.org", "https://TILES.openfreemap.org/planet/x/1/1/0.pbf", true)]
+    [InlineData("tiles.openfreemap.org", "https://tile.openstreetmap.org/1/1/0.png", false)]
+    [InlineData("tiles.openfreemap.org/planet/", "https://tiles.openfreemap.org/planet/20260913/1/1/0.pbf", true)]
+    [InlineData("tiles.openfreemap.org/planet/", "https://tiles.openfreemap.org/planet", false)]
+    [InlineData("tiles.openfreemap.org/planet/", "https://tiles.openfreemap.org/styles/liberty", false)]
+    public void BlockHost_MatchesAHostOrAHostPathPrefix(string block, string url, bool blocked) =>
+        Assert.Equal(blocked, WebViewFactory.Blocks(block, new Uri(url)));
+
+    [Fact]
     public void AppOptions_ParsesSelftestArguments()
     {
-        var o = AppOptions.Parse(["--selftest", "m0-map", "--out", "x", "--basemap", "osm", "--culture", "de-DE", "--devtools"]);
+        var o = AppOptions.Parse(["--selftest", "m0-map", "--out", "x", "--basemap", "osm", "--culture", "de-DE", "--devtools",
+                                  "--settings", "s.json", "--block-host", "tiles.openfreemap.org"]);
         Assert.Equal("m0-map", o.SelfTest);
         Assert.Equal("x", o.OutDir);
         Assert.Equal("osm", o.Basemap);
         Assert.Equal("de-DE", o.Culture);
         Assert.True(o.DevTools);
         Assert.True(o.IsSelfTest);
+        Assert.Equal("s.json", o.Settings);
+        Assert.Equal("tiles.openfreemap.org", o.BlockHost);
     }
 
     [Fact]

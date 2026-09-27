@@ -18,7 +18,7 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M9 | Export (manual snip) | **DONE** (m9-snip PASS 12/12) | 26/09/2026 |
 | M10 | Area Search window | **DONE** (m10-search PASS 13/13) | 26/09/2026 |
 | M11 | Prompt Builder | **DONE** (m11-prompt PASS 8/8) | 27/09/2026 |
-| M12 | Basemap polish, packaging | next | |
+| M12 | Basemap polish, packaging | **DONE** (m12 runs PASS; the whole suite PASS on Debug and on the published exe) | 27/09/2026 |
 
 ## M0: what was built
 
@@ -455,8 +455,254 @@ If step 1 pastes but doesn't run, the Run click is missing its button by that on
   - There are no `.sub` elements and no title or placeholder attributes, and no shipped page mentions the dropped subtitles or Google Fonts.
 - **Full suite:** 16 runs pass (213 checks). **Unit tests: 123.**
 
+## M12: what was built
+
+- **The basemap picker.** `basemap.js` puts a Leaflet `L.control.layers` top-right, under the zoom control.
+  - Its entries are empty placeholder layers. The page posts `BASEMAP_CHOSEN {id}`, and `MapSync` switches, then saves `settings.BasemapId`.
+  - Every `setBasemap` carries the choices, and the radio is re-synced to the active provider, including after a fallback.
+  - The list is every provider not behind its opt-in, plus the active one. **Esri appears only with `EsriEnabled: true` in settings.json**; there is no UI for it (decision 2).
+  - Export mode hides the control, and a choice is ignored mid-export.
+- **Fallback rules, fixed** (`basemap.js`). Errors are now classed by what failed: a tile (`e.tile`), a source such as the TileJSON (`e.sourceId`), or the style itself until `style.load`. The provider is down when:
+  - the style or a source fails;
+  - eight errors fall inside 15 s with no successful load in those 15 s;
+  - or it has never delivered a tile and four requests have failed (new, see Deviations).
+  - Two M0 bugs are gone. A single tile error during the first load was classed as a *style* failure (because `isStyleLoaded()` is false while tiles load) and switched to OSM at once. And a provider failing everything could wait forever, because the rule was only re-checked on a new error, which MapLibre never sends (it doesn't retry failed tiles).
+  - `BASEMAP_STATUS` now also carries `kind`.
+- **Options:**
+  - `--settings <file>` points at another settings.json. Each selftest run now gets its own, beside its report.
+  - `--block-host <host or host/path-prefix>` (selftests only) answers those requests 503 with a CORS header, and switches the HTTP cache off so nothing is served around the block.
+- **Packaging.** Version 1.0.0. `dotnet publish -c Release -r win-x64 --self-contained false -o publish` gives 15 MB with `wwwroot`. `publish/` is git-ignored.
+  - `Run-Selftests.ps1 -Published` runs the whole suite against `publish\VMap.exe`, with `pub-` run folders.
+- **Selftests:**
+  - `m12-basemap` includes a real restart: it launches a second VMap process as `m12-restart` on the same settings file.
+  - `m12-fallback` runs twice: the whole host blocked, then only its tiles.
+  - `m12-cycle` is the full cycle on a fresh project.
+
+## M12: results (27/09/2026)
+
+- **m12-basemap: 4/4.**
+  - The picker sits top-right, second under the zoom control. It lists Liberty, Bright, Positron and OpenStreetMap, with Liberty checked.
+  - Clicking Positron switches the map (3,715 colours at z16) and saves `BasemapId`.
+  - Export mode hides the control, and it comes back afterwards.
+  - **Restart:** a second VMap process on the same settings.json starts on Positron, checked, and with `EsriEnabled: true` also lists Esri World Imagery. Nothing was fetched from Esri.
+- **m12-fallback, whole host blocked: 4/4.**
+  - OSM after 1.2 s from process start, with the status "Basemap: OpenStreetMap (OpenFreeMap Liberty unavailable).".
+  - The single OpenFreeMap request (the style) was refused, and the fallback was kind `style`.
+  - The saved choice is untouched, the picker shows OpenStreetMap, and OSM draws London at z16 (8,400 colours).
+- **m12-fallback, only the tiles blocked: 4/4.** The style loaded, and the **tile** rule fired after 4 refused tiles, falling back in 1.1 s. Before the classification fix, this run fell back on the first tile error as a "style" failure.
+- **m12-cycle: 6/6**, on the published exe, in a fresh `.sandbox` project:
+  - New List created `Cycle.xlsx` and `Cycle_data\`.
+  - New Item was titled and saved to the xlsx, and its pasted 48×32 PNG was saved as a 32×32 square in the sidecar.
+  - An area was made, then a path with a route node (3 nodes on disk).
+  - The Auto export passes the M8 structure checks:
+    - two 2,650,000-EMU node captures in title order, and no "Route Node";
+    - the pin's page under the node inside its area;
+    - JPEG throughout, the cover 1707×1369, and node captures 684² and rendered.
+- **Whole suite on the Debug build: 20 runs, 231 checks, all pass. The same 20 runs against `publish\VMap.exe`: 231 checks, all pass.** That covers acceptance 3: the published exe opens TH (`pub-m2-view-TH`) and every other fixture.
+- **Unit tests: 130** (new: the picker list, the fallback chain, `--block-host` matching, the new options).
+- **Published** to `publish\` (v1.0.0). **Desktop shortcut `VMap.lnk`** → `publish\VMap.exe` (working folder `publish\`), created with the user's OK on 27/09/2026. The old `videoMap.lnk` is untouched.
+
+## §6 parity sweep (M12, 27/09/2026)
+
+Every row of plan §6, checked against the code and the tests. **✓** = built and verified, by the selftest or unit test named, or by reading the code where no test applies. **⏳** = built and tested as far as a script can go, with the last live check left for the user (see the manual checks under M6, M9 and M10).
+
+**Result: 181 ✓, 7 ⏳, 0 missing.** The ⏳ rows are the popup drag-out (B-02), the real snip (C-11, D-28) and the two live overpass-turbo macros (C-36/37, D-33/34).
+
+| ID | Row | M | St | | Evidence |
+|---|---|---|---|---|---|
+| A-01 | Main window: maximised, background `#F0F2F5`, title "CARTO Map Browse… | M0 | C | ✓ | MainWindow.xaml: Maximized, #F0F2F5, title "VMap" |
+| A-02 | Grid of 1\*:6\*:2\* (list / map / editor) | M0 | K | ✓ | MainWindow.xaml: columns 1*/6*/2* |
+| A-03 | Sidebar header "PINS"/"PATH" (`#2c3e50`, white 11 bold) | M2 | F | ✓ | m2-view (PATH sidebar on a line click) |
+| A-04 | "🔍 Search" button (`#16a085`, 38 px) opens Area Search | M10 | K | ✓ | m10-search (opens, reuses) |
+| A-05 | Pin list (= B-28) | M2 | K | ✓ | m2-view |
+| A-06 | Path-node list (= B-51) | M5 | K | ✓ | m2-view, m5-paths |
+| A-07 | Map WebView2 loaded through `NavigateToString(map.html)` | M0 | C | ✓ | m0-map: https://vmap.example/map.html (virtual host) |
+| A-08 | Right panel: form row `*` inside a ScrollViewer (stops the flicker fr… | M2 | K | ✓ | MainWindow.xaml; m2-view layout |
+| A-09 | Import progress bar (4 px, `#3498db`) | M2 | K | ✓ | MainWindow.xaml: 4 px bar bound to LoadProgress/IsLoading |
+| A-10 | New List (.xlsx): SaveFileDialog "NewMap.xlsx", writes an empty workb… | M3 | F | ✓ | m3-edit (New List makes X.xlsx + X_data), m12-cycle |
+| A-11 | Load List (.xlsx): OpenFileDialog → OpenSpreadsheet | M2 | F | ✓ | m2-view (load and the load-failure path) |
+| A-12 | Import CSV button with a 3-way MessageBox | M7 | C | ✓ | m7-csv (File / Clipboard / Cancel) |
+| A-13 | CSV from a file → new project: "data.xlsx" dialog, loads that path's… | M7 | F | ✓ | m7-csv (IDs kept, blanks renumbered, fit) |
+| A-14 | CSV from the clipboard → append to the current project, IDs renumbere… | M7 | F | ✓ | m7-csv, m10-search (clipboard append, IDs max+1) |
+| A-15 | CSV parsing: header mapped by name (case-insensitive), naive quote pa… | M1 | F | ✓ | DomainTests (RFC 4180 + leniencies; Town Halls data.csv identical) |
+| A-16 | "Build Prompt" button → Prompt Builder | M11 | K | ✓ | m11-prompt (opens, reuses) |
+| A-17 | TITLE (16 pt bold) | M2 | K | ✓ | MainWindow.xaml: TITLE 16 bold |
+| A-18 | SCORE (orange label `#d35400`) plus the S/Y button | M2 | K | ✓ | MainWindow.xaml: #d35400 label, S/Y button |
+| A-19 | YEAR | M2 | K | ✓ | MainWindow.xaml |
+| A-20 | COORDINATES with the grey P paste button | M2 | F | ✓ | m3-edit (grey P, junk changes nothing) |
+| A-21 | DESCRIPTION (wraps, accepts Return, MinHeight 50) | M2 | K | ✓ | MainWindow.xaml: wraps, AcceptsReturn, MinHeight 50 |
+| A-22 | INFO (wraps, MinHeight 35) | M2 | K | ✓ | MainWindow.xaml: MinHeight 35 |
+| A-23 | SEARCH TERMS (`#2980b9`) plus 🔍 | M2/M6 | K | ✓ | MainWindow.xaml; m6-images (🔍 popup) |
+| A-24 | SIGHT TITLE (`#c0392b`) | M2 | K | ✓ | MainWindow.xaml |
+| A-25 | SIGHT GPS with the red P paste button | M2 | F | ✓ | m3-edit (red P; no comma clears the sight) |
+| A-26 | Save button (`#27ae60`, 45 px) → PersistSelectedFromUI | M3 | F | ✓ | m3-edit (Save; 45 px #27ae60) |
+| A-27 | Export Path button (`#2980b9`) | M8 | F | ✓ | m8-export, m9-snip |
+| A-28 | Delete button (`#e74c3c`) | M3 | K | ✓ | m3-edit (confirm), m4-areas, m5-paths |
+| A-29 | DEBUG panel and toggle (= B-22) | M0 | F | ✓ | m3-edit (DEBUG toggle, Delete ignored in the log) |
+| A-30 | Copy Pin button, shown only in path mode (= B-46) | M5 | K | ✓ | m2-view (Copy Pin only in PATH mode) |
+| A-31 | Project identity = `images\<HASH8>` | M1 | C | ✓ | DataCompatTests; sidecar <name>_data (user decision 3) |
+| A-32 | xlsx read: positional A–L, `Worksheet(1)`, skip the header, progress | M1 | F | ✓ | DataCompatTests (15 real xlsx round-trip) |
+| A-33 | xlsx write: sheet "Locations", header bold `#E8FF47`, text ID/Year/Sc… | M1/M3 | F | ✓ | DataCompatTests (layout kept); m3-edit (locked / changed-on-disk) |
+| A-34 | areas.json load and save | M1 | F | ✓ | DataCompatTests (13 byte-identical, 11 legacy) |
+| A-35 | paths.json load and save | M1 | F | ✓ | DataCompatTests |
+| A-36 | LoadSelectedToUI: fill the fields; coordinates `"{lat}, {lng}"` in th… | M2 | F | ✓ | m2-view, EditorTests (invariant coordinates, blank 0,0 sight) |
+| A-37 | Dirty fingerprint: 9 fields joined with U+001F | M3 | K | ✓ | EditorTests (baseline per field) |
+| A-38 | Silent auto-save on every selection switch; `ConfirmDiscardOrSaveChan… | M3 | F | ✓ | m3-edit (switch auto-saves; pending retry) |
+| A-39 | ReassertCurrentSelectionOnMap | M2 | K | ✓ | m2-view (ring re-asserted after S/Y) |
+| A-40 | PersistSelectedFromUI routing plus coordinate rules: each part TryPar… | M3 | F | ✓ | EditorTests, m3-edit (each part parsed; no comma → 0,0) |
+| A-41 | ClearUI | M2 | F | ✓ | m2-view (clear on no selection) |
+| A-42 | WebMessage dispatcher: 20 actions, no try/catch | M0+ | F | ✓ | MapBridge: try/catch per message; all 20+ actions routed (m2..m9) |
+| A-43 | Snip gating in the dispatcher | M9 | K | ✓ | m9-snip (SELECT dropped while armed) |
+| A-44 | RefreshMarkersOnMap: full redraw, year min/max via strict `int.TryPar… | M2 | F | ✓ | m2-view (strict int years; colours) |
+| A-45 | Window_PreviewKeyDown Delete: ignored inside a TextBox or when the ma… | M3 | K | ✓ | m3-edit (TextBox / map focus ignored) |
+| A-46 | `Log()` writes `[HH:mm:ss] msg` through `Dispatcher.Invoke` | M0 | F | ✓ | LogService "[HH:mm:ss] msg" + daily file |
+| A-47 | Startup creates `<exe>\images` | M1 | D | ✓ | dropped: no <exe>\images (sidecar layout) |
+| A-48 | Models LocationData, AreaData, PathData, AreaCorners, CornerOffset (T… | M1 | K | ✓ | DataCompatTests (shapes, key order) |
+| K-01 | Keyboard (implicit). (1) Up/Down/Home/End/PgUp/PgDn in PinList and Pa… | M3 | K | ✓ | ListBox keyboard → SelectedPinItem/SelectedPathNodeItem (same Select path); Delete per A-45; Leaflet keys kept (off only in auto export); AcceptsReturn |
+| B-01 | Image search popup: DDG exact-phrase images, non-modal, several at on… | M6 | F | ✓ | m6-images (title, owner, 90% size, DDG URL; non-modal Show) |
+| B-02 | Popup drag bridge (`DRAG_IMAGE`) | M6 | D | ⏳ | dropped (native Chromium drag-out); live check is the user's |
+| B-03 | Drop zone drag-over: accepts when an item is selected and a project i… | M6 | K | ✓ | m6-images (drop accepted only with a selection) |
+| B-04 | Drop of a URL or `data:` URI (UA, DDG Referer, 30 s, first frame) | M6 | F | ✓ | m6-images (URL after the selection moved; data: URIs) |
+| B-05 | Drop of a local file | M6 | F | ✓ | m6-images (800×600 file → 600×600) |
+| B-06 | Paste image (green P) | M6 | F | ✓ | m6-images (PNG and DIB paste), m12-cycle |
+| B-07 | SaveSingleSquareImage: crop at source pixels, purge, PNG | M6 | F | ✓ | ImagingTests, m6-images (old file to _deleted) |
+| B-08 | First image wins (the oldest) | M1 | K | ✓ | ImagingTests (oldest ordinal wins) |
+| B-09 | Delete Image from the tile's context menu (menu item in **red**), no… | M6 | F | ✓ | m6-images (red menu item, no confirm, _deleted) |
+| B-10 | Fetch Image: DDG screenshot, crop calibrated to 544×740, no purge | M6 | F | ✓ | m6-images (live DDG: 544×740 → 401×401) |
+| B-11 | Fetch All Missing (loops over pins with no image) | M6 | F | ✓ | m6-images (in order; Stop after one) |
+| B-12 | `lookedat.txt` | M6 | K | ✓ | m6-images (written every fetch) |
+| B-13 | Image panel for a pin or normal area (one 160×160 tile) | M2 | F | ✓ | m2-view (160×160 slot) |
+| B-14 | List thumbnails (64 px decode, 34 px box) | M2 | F | ✓ | m2-view (64 px decode, 34 px box) |
+| B-15 | Path-node AREA IMAGES grid: first containing area (TL included), all… | M2 | K | ✓ | m2-view (path-node area grid, TL included) |
+| B-16 | Route-node note text | M2 | D | ✓ | dropped: route node shows an empty grid, no note (no-hints rule) |
+| B-17 | TL-area collected grid | M2 | K | ✓ | m4-areas (TL grid) |
+| B-18 | `LoadSquareCrop(256)` | M2 | K | ✓ | ThumbnailCache 256 px square crops |
+| B-19 | Paste coordinates (grey P): writes the text, then a full save | M3 | F | ✓ | m3-edit (grey P then full save) |
+| B-20 | Paste sight (red P) | M3 | F | ✓ | m3-edit (red P) |
+| B-21 | Get GPS: `"lat, lng"` to 7 dp, invariant | M3 | K | ✓ | m3-edit (7 dp invariant to the clipboard) |
+| B-22 | DEBUG toggle ("▲ DEBUG" / "▼ DEBUG", 100 px, `#A6E22E` Consolas 10) | M0 | F | ✓ | MainWindow.xaml: ▲/▼ DEBUG, #A6E22E Consolas 10 |
+| B-23 | Area model and point-in-area (two C# copies plus JS) | M1 | F | ✓ | DomainTests (10,000 cases agree with both old functions); m4-areas (drawn quad = AreaGeometry) |
+| B-24 | New Item here: max+1, "New Item", Score "0", current year | M3 | F | ✓ | m3-edit (ID 44 skips an image-held ID), m12-cycle |
+| B-25 | Colour-mode toggle S/Y (not persisted) | M2 | F | ✓ | m2-view (S/Y toggle; not persisted) |
+| B-26 | Score ramp from brown (112,94,82) to gold (255,215,0); empty = `#8080… | M2 | F | ✓ | m2-view (Score ramp; non-numeric #808080) |
+| B-27 | Year ramp from black (min) to white (max) | M2 | K | ✓ | m2-view (Year greyscale) |
+| B-28 | Pin list: spreadsheet order, no sort or filter | M2 | K | ✓ | m2-view (spreadsheet order) |
+| B-29 | Create Area: A{n}, 200 m, the click is the BR corner | M4 | K | ✓ | m4-areas (A{n}, 200 m, BR anchor) |
+| B-30 | Create TL Area plus TL semantics (orange; no own images; appendix gri… | M4 | K | ✓ | m4-areas (orange, TL grid), ExportTests (TL appendix grids) |
+| B-31 | Area select by clicking the fill | M2 | K | ✓ | m2-view (fill click selects) |
+| B-32 | Corner drag → AREA_MOVED | M4 | F | ✓ | m4-areas (redraw from model; coords-only re-baseline) |
+| B-33 | Area context menu | M4 | K | ✓ | m4-areas |
+| B-34 | Delete Area (menu: no confirm; key: confirm) | M4 | F | ✓ | m4-areas (menu: no confirm; key: confirm) |
+| B-35 | Area field edits (Score recolours) | M4 | K | ✓ | m4-areas (Score recolours) |
+| B-36 | New Path: 2 nodes, the second 100 m away on a random bearing, not sel… | M5 | F | ✓ | m5-paths (100.00 m, random bearing, not selected) |
+| B-37 | Path rendering: spectrum lines, outlines, forced interleave, pin sizi… | M2 | K | ✓ | m5-paths (path-render.png checked by eye) |
+| B-38 | Select path by clicking a line → node 0 | M2 | F | ✓ | m2-view (line click → node 0 ringed) |
+| B-39 | Select a node (mousedown, including the right button) or a list row | M2 | K | ✓ | m2-view, m5-paths |
+| B-40 | Drag a node → PATH_NODE_MOVED | M5 | F | ✓ | m5-paths (dirty pin saved before the drag) |
+| B-41 | Extend Path from an end pin | M5 | K | ✓ | m5-paths (ends only; middle gives the fact) |
+| B-42 | Insert Pin at the nearest segment | M5 | F | ✓ | m5-paths (the clicked segment; nearest only as fallback) |
+| B-43 | Add Route Node | M5 | F | ✓ | m5-paths, m12-cycle |
+| B-44 | Delete a node (≤ 2 nodes deletes the path) | M5 | F | ✓ | m5-paths (≤2 nodes deletes the path) |
+| B-45 | Delete Path | M5 | K | ✓ | m5-paths |
+| B-46 | Copy Pin | M5 | F | ✓ | m5-paths (keeps the route flag) |
+| B-47 | Paste Pin at the click point | M5 | F | ✓ | m5-paths (at the click, new ID) |
+| B-48 | CopyNodeImages (`_NNN` copies) | M5 | K | ✓ | m5-paths (_000 copy) |
+| B-49 | ID schemes: max+1, prefixes A/P/PN | M1 | F | ✓ | DomainTests, m3/m4/m5 (image-aware max+1) |
+| B-50 | Delete key and button with confirm text | M3 | K | ✓ | m3-edit, m4-areas, m5-paths (confirm texts) |
+| B-51 | Sidebar mode (PATH list, Copy Pin) | M2 | F | ✓ | m2-view |
+| B-52 | Auto-save model | M3 | F | ✓ | m3-edit (silent auto-save, pending retry, ConfirmLeave) |
+| C-01 | Export guard: a path node must be selected and the path must have nod… | M8 | F | ✓ | m8-export (route-only path refused) |
+| C-02 | SaveFileDialog "<sanitised title>.docx" (fallback "path"), Word filter | M8 | K | ✓ | m8-export ("New Path.docx"), ExportTests (sanitised name) |
+| C-03 | Capture mode prompt Yes/No/Cancel, not remembered | M8 | C | ✓ | m8-export, m9-snip (Manual / Auto / Cancel, no body text) |
+| C-04 | Every capture is taken before the docx is created, so a cancel leaves… | M8 | F | ✓ | m8-export (locked target keeps the captures), m9-snip (cancel → no file) |
+| C-05 | Cover: bounds of every pin, path node and area corner; padding 60; ±0… | M8 | K | ✓ | m8-export (cover matches the golden) |
+| C-06 | Empty project: the cover is the current screen | M8 | K | ✓ | CaptureService.CoverAsync (no points → current screen) |
+| C-07 | Map found by scanning `window` (MapPuppetScript) | M8 | C | ✓ | changed: window.vmap commands |
+| C-08 | Fixed 1,400 ms settle delay | M8 | C | ✓ | changed: whenIdle (m0-map settled check, m8 freshness) |
+| C-09 | CapturePreview PNG → JPEG q80, no resample | M8 | F | ✓ | m8-export (JPEG, encoded once) |
+| C-10 | Auto node capture: `getMaxZoom()`=22 (18 if not finite), highlight, s… | M8 | K | ✓ | m8-export (684² squares at z22) |
+| C-11 | Manual snip per node with the label "Node i of n — title" | M9 | K | ⏳ | m9-snip (label "Node 1 of 8 — Path Start"); live check is the user's |
+| C-12 | Snip outcomes ok / auto / cancel | M9 | K | ✓ | m9-snip (ok / auto / cancel) |
+| C-13 | Snip crop mapping: vw/vh, dpr fallback, clamp | M9 | K | ✓ | ExportTests (scale, dpr fallback, clamps), m9-snip |
+| C-14 | `cancelSnip` in a finally block | M9 | K | ✓ | m9-snip (banner hidden after every outcome) |
+| C-15 | Route nodes are excluded from the export | M8 | K | ✓ | m8-export, ExportTests, m12-cycle |
+| C-16 | Cover fitted within 15.5 × 21 cm, then a page break | M8 | K | ✓ | m8-export (cover 5,580,000 × 4,475,114 EMU = golden) |
+| C-17 | Title paragraph: Arial 16 pt bold, centred, 360 after, fallback "Path… | M8 | K | ✓ | m8-export (99/99 golden elements) |
+| C-18 | Each node: page break, then a heading in Arial 14 pt bold underlined,… | M8 | K | ✓ | m8-export (golden) |
+| C-19 | Node capture: auto box 2,650,000 EMU (= **7.36 cm**; the comment says… | M8/M9 | K | ✓ | m8-export (2,650,000), m9-snip (8 cm fit) |
+| C-20 | Body paragraph: Arial 11 pt, 120 after, newlines become `w:br` | M8 | K | ✓ | m8-export (golden) |
+| C-21 | Empty line made of a single break, then Info | M8 | K | ✓ | m8-export (golden) |
+| C-22 | Node image row: first non-TL area → pins inside that have images → to… | M8 | K | ✓ | ExportTests (top 5, stable) |
+| C-23 | Image-row table: centred, borderless, fixed layout, 1701-twip cells,… | M8 | K | ✓ | ExportTests, m8-export (golden) |
+| C-24 | Pin assignment: pins in any TL area are excluded; the rest go to the… | M8 | K | ✓ | ExportTests (TL excluded, orphans) |
+| C-25 | Pin appendix page: heading, 8 cm image, "Year: Y    GPS: lat, lng" (6… | M8 | K | ✓ | ExportTests (no "Year:" when blank), m12-cycle (pin page under its node) |
+| C-26 | "Appendix" title page, then one page per orphan pin | M8 | K | ✓ | ExportTests (Appendix) |
+| C-27 | TL-area pages: heading (fallback "(untitled area)"), grid, 60-twip ve… | M8 | K | ✓ | ExportTests (5×2 grid, padding cells) |
+| C-28 | CropToSquareJpeg q80 at source resolution | M8 | K | ✓ | ExportImaging.PinImageJpeg (q80 source resolution) |
+| C-29 | Inline drawings with unique IDs, named "Image{n}.jpg" | M8 | C | ✓ | changed: DocxWriter ids per document |
+| C-30 | After export: log, re-assert the selection; errors shown in a Message… | M8 | F | ✓ | m8-export (view restored, status fact) |
+| C-31 | Delete Image (= B-09) | M6 | F | ✓ | m6-images |
+| C-32 | Area Search window: non-modal, owned by the main window, `#2c3e50`, 1… | M10 | F | ✓ | m10-search (1920×1290 capped, owned) |
+| C-33 | searchmap.html written to `%TEMP%\videoMap_searchmap.html` and loaded… | M10 | C | ✓ | changed: https://vmap.example/search/searchmap.html (m10-search) |
+| C-34 | Criteria form and CATEGORIES lists | M10 | K | ✓ | m10-search (page verbatim) |
+| C-35 | buildQuery Overpass QL | M10 | K | ✓ | m10-search (exact query + 4 cases) |
+| C-36 | Paste and Run: COPY → 250 ms → MACRO_PASTE_RUN → CDP click / Ctrl+A /… | M10 | K | ⏳ | m10-search (COPY then MACRO_PASTE_RUN in the frame); live check is the user's |
+| C-37 | Copy Data: MACRO_DATA_COPY → CDP Data tab / pane / Ctrl+A / Ctrl+C →… | M10 | K | ⏳ | m10-search (MACRO_DATA_COPY → conversion); live check is the user's |
+| C-38 | elementToItem mapping | M10 | K | ✓ | m10-search (exact CSV) |
+| C-39 | buildCsv (12 columns, blank ID, 7 dp, quoting) → COPY, plus a status… | M10 | F | ✓ | m10-search (quoting, 7 dp; hint dropped) |
+| C-40 | extractElements tolerance (JSON, bare array, GeoJSON, noisy text) | M10 | K | ✓ | m10-search (JSON, GeoJSON, junk) |
+| C-41 | Discovered-items list with a count and × to remove | M10 | K | ✓ | m10-search (count 3) |
+| C-42 | Page debug console and `hostLog` | M10 | K | ✓ | m10-search (HOST lines in the page log) |
+| C-43 | String-posted messages unwrapped with `TryGetWebMessageAsString` | M10 | F | ✓ | SearchTests (PageMessage) |
+| C-44 | `__initialPlace` injection, never triggered | — | D | ✓ | dropped: the host never injects it (page code inert) |
+| C-45 | Prompt Builder window: 900×1200, `#6b6354`, centred on the owner, Nav… | M11 | F | ✓ | m11-prompt (900×1200 capped, owned, virtual host) |
+| C-46 | generator.html form, `generate()` template, COPY with an 1,800 ms toa… | M11 | K | ✓ | m11-prompt (11 lines, Copy, 1.8 s toast) |
+| D-01 | Bootstrap: `L.map` maxZoom 22, `setView([20,0],2)`, zoom control top-… | M0 | K | ✓ | m0-map |
+| D-02 | CARTO Voyager raster basemap | M0 | C | ✓ | changed: OpenFreeMap + OSM fallback + Esri opt-in (m0-map, m12-basemap, m12-fallback) |
+| D-03 | Panes: areas 340, path lines 345, sights 350 (no pointer events), pat… | M2 | K | ✓ | map.html panes 340/345/350/400 |
+| D-04 | Pin circleMarkers (radius 10, `#333` w1.5; selected w4 `#000`) | M2 | K | ✓ | m2-view |
+| D-05 | Press-to-select pins; C# re-asserts the ring | M2 | K | ✓ | m2-view |
+| D-06 | List-row selection: the pin list recentres to `max(zoom,6)`; the path… | M2 | K | ✓ | m2-view (pin list recentres; path list does not) |
+| D-07 | Sight circle | M2 | F | ✓ | m2-view, m8-export (sight hidden in captures) |
+| D-08 | Empty-map menu | M3–M5 | K | ✓ | m3/m4/m5 (menu actions via test.post) |
+| D-09 | Menu widget | M2 | F | ✓ | map-layers.js (textContent, clamped, Esc/pan/zoom hide) |
+| D-10 | Area rendering | M2 | K | ✓ | m2-view (colours, TL orange) |
+| D-11 | Area select and highlight | M2 | K | ✓ | m2-view |
+| D-12 | Area menu | M4 | F | ✓ | m4-areas |
+| D-13 | Area corner pins | M4 | K | ✓ | m4-areas |
+| D-14 | Path rendering: spectrum and forced interleave | M2 | K | ✓ | m5-paths (by eye) |
+| D-15 | Path pin icons | M2 | K | ✓ | m5-paths (by eye) |
+| D-16 | Select path by line | M2 | F | ✓ | m2-view |
+| D-17 | Path-pin press and drag (no `setIcon` mid-press) | M5 | F | ✓ | m5-paths (press/drag guard) |
+| D-18 | Segment menu | M5 | F | ✓ | m5-paths (segIndex) |
+| D-19 | Path-pin menu (Extend at the ends, Delete Pin) | M5 | K | ✓ | m5-paths |
+| D-20 | Paste Pin latch | M5 | F | ✓ | m5-paths (latch cleared on switch) |
+| D-21 | Delete key relay | M3 | K | ✓ | m3-edit (page relay) |
+| D-22 | Get GPS | M3 | K | ✓ | m3-edit |
+| D-23 | Open in Google Maps | M3/M4 | F | ✓ | m3-edit, m4-areas (current coordinates) |
+| D-24 | Fit on load (pins only, padding 50) | M2 | F | ✓ | m2-view, m7-csv (pins only, padding 50, max 18) |
+| D-25 | Redraw semantics (every save rebuilds everything) | M2 | F | ✓ | m2..m5 (redraw from the model after every change) |
+| D-26 | MapPuppetScript | M8 | C | ✓ | changed: window.vmap |
+| D-27 | Auto capture (1,400 ms, q80, z22) | M8 | F | ✓ | m8-export (whenIdle, q80, z22) |
+| D-28 | Manual snip | M9 | F | ⏳ | m9-snip; live check is the user's |
+| D-29 | Snip gating | M9 | F | ✓ | m9-snip (C# and JS gating) |
+| D-30 | After export: view not restored, sight leaks into the shots | M8 | F | ✓ | m8-export (view restored; no sight in shots) |
+| D-31 | Area Search layout and colour tokens | M10 | K | ✓ | m10-search (by eye) |
+| D-32 | Overpass QL | M10 | K | ✓ | m10-search |
+| D-33 | Paste and Run macro | M10 | K | ⏳ | m10-search (dry run); live check is the user's |
+| D-34 | Copy Data macro | M10 | K | ⏳ | m10-search (dry run); live check is the user's |
+| D-35 | Element → CSV row | M10 | K | ✓ | m10-search |
+| D-36 | Input tolerance | M10 | K | ✓ | m10-search |
+| D-37 | Search debug console | M10 | K | ✓ | m10-search |
+| D-38 | Prompt Builder form | M11 | K | ✓ | m11-prompt |
+| D-39 | DDG search popup | M6 | F | ✓ | m6-images |
+| D-40 | DDG auto-capture | M6 | F | ✓ | m6-images (live) |
+| D-41 | Implicit WebView2 behaviour (F5 reload, F12, Ctrl+wheel) | M0 | F | ✓ | WebViewFactory: accelerator keys, context menu, zoom off on the map; DevTools Debug only |
+
 ## Deviations from the plan
 
+- **A fourth fallback trigger: a provider that has never delivered a tile falls back after four failed requests.** A start-up world view asks for only 4-6 tiles, so the plan's eight errors could never be reached there.
+- **Version 1.0.0** for the first published build.
 - **The fonts live in `lib\fonts\`**, not `prompt\fonts\`, so they fall under the vendoring rule (the licence plus SHA-256 in `lib\VERSIONS.md`). `prompt\fonts.css` points at them.
 - **One Area Search window at a time.** The same goes for the Prompt Builder. Each button brings its open window forward instead of opening another.
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
@@ -486,4 +732,9 @@ If step 1 pastes but doesn't run, the Run click is missing its button by that on
 
 ## Open items
 
-- None blocking M1.
+All milestones M0-M12 are built. What is left is the user's:
+- **Manual checks:**
+  - M6: drag an image out of the 🔍 popup.
+  - M9: a real right-drag snip, a wheel zoom while framing, Esc.
+  - M10: Paste and Run, then Copy Data, against the live overpass-turbo.
+- **A decision (M10):** the Run and Data-tab macro clicks (`toolbarY: 42`) land on the last pixel row of those buttons in today's overpass-turbo. The centres are at about 25. Change it only if Paste and Run pastes without running.

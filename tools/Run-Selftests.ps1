@@ -6,15 +6,17 @@
 .EXAMPLE
   tools\Run-Selftests.ps1                 # every scenario
   tools\Run-Selftests.ps1 -Only m4-areas  # one scenario
+  tools\Run-Selftests.ps1 -Published      # the same runs against publish\VMap.exe
 #>
 [CmdletBinding()]
 param(
     [string[]]$Only = @(),
-    [string]$Configuration = 'Debug'
+    [string]$Configuration = 'Debug',
+    [switch]$Published
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$exe = Join-Path $repo "src\VMap\bin\$Configuration\net10.0-windows\VMap.exe"
+$exe = if ($Published) { Join-Path $repo 'publish\VMap.exe' } else { Join-Path $repo "src\VMap\bin\$Configuration\net10.0-windows\VMap.exe" }
 if (-not (Test-Path -LiteralPath $exe)) { throw "Build first: $exe not found." }
 
 # scenario, fixture (or '' for none), extra arguments
@@ -34,7 +36,11 @@ $runs = @(
     @('m8-export', 'BOE', @()),
     @('m9-snip', 'CH', @()),
     @('m10-search', 'TH', @()),
-    @('m11-prompt', '', @())
+    @('m11-prompt', '', @()),
+    @('m12-basemap', '', @()),
+    @('m12-fallback', '', @('--block-host', 'tiles.openfreemap.org')),
+    @('m12-fallback', '', @('--block-host', 'tiles.openfreemap.org/planet/')),
+    @('m12-cycle', '', @())
 )
 
 $failed = 0
@@ -42,6 +48,7 @@ foreach ($r in $runs) {
     $scenario, $fixture, $extra = $r
     if ($Only.Count -gt 0 -and $Only -notcontains $scenario) { continue }
     $tag = ($scenario, $fixture, ($extra -join '')) -join '-' -replace '[^A-Za-z0-9-]', ''
+    if ($Published) { $tag = "pub-$tag" }
     $out = Join-Path $repo ".sandbox\selftest\run-$tag"
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
     $cmd = @('--selftest', $scenario, '--out', $out) + $extra

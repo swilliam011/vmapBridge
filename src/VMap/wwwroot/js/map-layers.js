@@ -601,6 +601,7 @@
             map.keyboard.enable();
         }
         setDragging(!exportMode);
+        if (vmap.basemap) vmap.basemap.showPicker(!exportMode);   // the layers control stays out of captures
         return true;
     });
 

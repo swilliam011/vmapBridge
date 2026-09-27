@@ -16,6 +16,7 @@ public sealed class MapSync
 {
     private readonly MapBridge _bridge;
     private readonly BasemapCatalog _catalog;
+    private readonly SettingsStore _settings;
     private readonly StatusService _status;
     private readonly LogService _log;
 
@@ -28,6 +29,7 @@ public sealed class MapSync
     {
         _bridge = bridge;
         _catalog = catalog;
+        _settings = settings;
         _status = status;
         _log = log;
         bool optIn = settings.Current.EsriEnabled || options.Basemap is not null;
@@ -38,8 +40,33 @@ public sealed class MapSync
 
     private void OnReady()
     {
-        _bridge.Send("setBasemap", new { provider = Active });
+        SendBasemap();
         StateRequested?.Invoke();
+    }
+
+    /// <summary>The picker's entries: every provider not hidden behind its opt-in, plus the active one.</summary>
+    public IReadOnlyList<BasemapProvider> Choices =>
+        _catalog.Visible(_settings.Current.EsriEnabled).Append(Active).Distinct().ToList();
+
+    private void SendBasemap() =>
+        _bridge.Send("setBasemap", new { provider = Active, choices = Choices.Select(p => new { id = p.Id, name = p.Name }) });
+
+    /// <summary>A provider picked in the layers control: used now and saved for the next start.</summary>
+    private void Choose(string id)
+    {
+        var p = _catalog.Find(id);
+        if (p is null || !Choices.Contains(p)) return;
+        Active = p;
+        SendBasemap();
+        try
+        {
+            _settings.Update(s => s with { BasemapId = p.Id });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status.Set($"Settings not saved: {ex.Message}");
+        }
+        _log.Log($"Basemap: {p.Name}.");
     }
 
     public void PushPins(IReadOnlyList<LocationData> pins, bool byScore, bool fit)
@@ -76,6 +103,12 @@ public sealed class MapSync
 
     private void OnMessage(string action, JsonElement data)
     {
+        if (action == "BASEMAP_CHOSEN")
+        {
+            if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var chosen) && chosen.ValueKind == JsonValueKind.String)
+                Choose(chosen.GetString()!);
+            return;
+        }
         if (action != "BASEMAP_STATUS") return;
         string failingId = data.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "";
         _log.Log($"Basemap {failingId} failing ({data}).");
@@ -86,7 +119,7 @@ public sealed class MapSync
         // Session only: the saved choice is left alone so the preferred provider is
         // tried again on the next start.
         Active = fallback;
-        _bridge.Send("setBasemap", new { provider = Active });
+        SendBasemap();
         _status.Set($"Basemap: {fallback.Name} ({failedName} unavailable).");
     }
 }

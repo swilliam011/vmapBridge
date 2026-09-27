@@ -24,6 +24,10 @@ public sealed class WebViewFactory(AppOptions options, LogService log)
     /// <summary>Hosts seen by the selftest request filter (selftest only).</summary>
     public ConcurrentDictionary<string, int> RequestedHosts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Requests answered 503 because of --block-host (selftest only).</summary>
+    public int BlockedRequests => _blocked;
+    private int _blocked;
+
     public static string WwwRoot => Path.Combine(AppContext.BaseDirectory, "wwwroot");
 
     public static Uri PageUri(string relative) => new($"https://{VirtualHost}/{relative}");
@@ -69,10 +73,26 @@ public sealed class WebViewFactory(AppOptions options, LogService log)
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (_, e) =>
             {
-                if (Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u))
-                    RequestedHosts.AddOrUpdate(u.Host, 1, (_, n) => n + 1);
+                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u)) return;
+                RequestedHosts.AddOrUpdate(u.Host, 1, (_, n) => n + 1);
+                if (options.BlockHost is { Length: > 0 } block && Blocks(block, u))
+                {
+                    e.Response = env.CreateWebResourceResponse(null, 503, "Service Unavailable", "Content-Type: text/plain\r\nAccess-Control-Allow-Origin: *");
+                    Interlocked.Increment(ref _blocked);
+                }
             };
+            if (options.BlockHost is { Length: > 0 })
+            {
+                // Cached styles and tiles would never reach the filter: fetch everything.
+                await core.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
+                await core.CallDevToolsProtocolMethodAsync("Network.setCacheDisabled", "{\"cacheDisabled\":true}");
+            }
         }
         return core;
     }
+
+    /// <summary>--block-host: a host, or a host plus path prefix (such as only the tile URLs).</summary>
+    public static bool Blocks(string block, Uri u) => block.Contains('/')
+        ? (u.Host + u.AbsolutePath).StartsWith(block, StringComparison.OrdinalIgnoreCase)
+        : u.Host.Equals(block, StringComparison.OrdinalIgnoreCase);
 }
