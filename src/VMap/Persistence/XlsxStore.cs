@@ -1,5 +1,6 @@
 using System.Globalization;
 using ClosedXML.Excel;
+using VMap.Domain;
 using VMap.Models;
 
 namespace VMap.Persistence;
@@ -21,6 +22,19 @@ public sealed class XlsxStore(string path)
 
     public string FilePath { get; } = path;
 
+    /// <summary>The file's content as VMap last read or wrote it.</summary>
+    public FileFingerprint? Known => _known;
+
+    /// <summary>The pins as VMap last read or wrote them: the base of a live-reload merge.</summary>
+    public StoreSnapshot Base { get; private set; } = StoreSnapshot.Empty;
+
+    /// <summary>Live reload took the file's version <paramref name="fingerprint"/> (whose pins are <paramref name="theirs"/>).</summary>
+    public void Accept(FileFingerprint fingerprint, StoreSnapshot theirs)
+    {
+        _known = fingerprint;
+        Base = theirs;
+    }
+
     /// <summary>Reads the pins. Opens shared-read, so a copy open in Excel still loads.</summary>
     public List<LocationData> Load(List<string> warnings, IProgress<int>? progress = null)
     {
@@ -33,6 +47,7 @@ public sealed class XlsxStore(string path)
         }
         var pins = Parse(bytes, warnings, progress);
         _known = FileFingerprint.Of(bytes);
+        Base = StoreSnapshot.Of(pins);
         return pins;
     }
 
@@ -139,6 +154,7 @@ public sealed class XlsxStore(string path)
             byte[] bytes = Serialize(pins);
             AtomicFile.WriteAllBytes(FilePath, bytes);
             _known = FileFingerprint.Of(bytes);
+            Base = StoreSnapshot.Of(pins);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

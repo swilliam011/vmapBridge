@@ -43,6 +43,7 @@ public partial class App : Application
         sc.AddSingleton<BackupService>();
         sc.AddSingleton<ProjectService>();
         sc.AddSingleton<ThumbnailCache>();
+        sc.AddSingleton<LiveReloadService>();
         if (options.IsSelfTest)
         {
             // Selftests answer dialogs themselves and never touch the user's clipboard.

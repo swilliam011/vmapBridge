@@ -26,6 +26,12 @@ public interface IDialogService
     void Inform(string text, string caption);
 
     void OpenUrl(string url);
+
+    /// <summary>
+    /// True while a dialog is up. Timers still tick inside a modal loop, so live reload
+    /// checks this to leave the items alone until the question has been answered.
+    /// </summary>
+    bool IsShowing { get; }
 }
 
 public sealed class DialogService : IDialogService
@@ -34,44 +40,58 @@ public sealed class DialogService : IDialogService
 
     private static Window? Owner => Application.Current?.MainWindow;
 
-    public string? OpenXlsx(string? initialFolder)
+    private int _showing;
+
+    public bool IsShowing => _showing > 0;
+
+    private T Show<T>(Func<T> dialog)
+    {
+        _showing++;
+        try
+        {
+            return dialog();
+        }
+        finally
+        {
+            _showing--;
+        }
+    }
+
+    public string? OpenXlsx(string? initialFolder) => Show(() =>
     {
         var dlg = new OpenFileDialog { Filter = XlsxFilter };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
-    }
+    });
 
-    public string? SaveXlsx(string? initialFolder, string defaultName)
+    public string? SaveXlsx(string? initialFolder, string defaultName) => Show(() =>
     {
         var dlg = new SaveFileDialog { Filter = XlsxFilter, FileName = defaultName };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
-    }
+    });
 
-    public string? OpenCsv(string? initialFolder)
+    public string? OpenCsv(string? initialFolder) => Show(() =>
     {
         var dlg = new OpenFileDialog { Filter = "CSV files (*.csv)|*.csv" };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
-    }
+    });
 
-    public string? SaveDocx(string? initialFolder, string defaultName)
+    public string? SaveDocx(string? initialFolder, string defaultName) => Show(() =>
     {
         var dlg = new SaveFileDialog { FileName = defaultName, DefaultExt = ".docx", Filter = "Word documents (*.docx)|*.docx|All files (*.*)|*.*" };
         if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
-    }
+    });
 
-    public int Choose(string caption, params string[] options) => Views.ChoiceDialog.Show(Owner, caption, options);
+    public int Choose(string caption, params string[] options) => Show(() => Views.ChoiceDialog.Show(Owner, caption, options));
 
-    public bool Confirm(string text, string caption) =>
-        (Owner is null ? MessageBox.Show(text, caption, MessageBoxButton.YesNo) : MessageBox.Show(Owner, text, caption, MessageBoxButton.YesNo)) == MessageBoxResult.Yes;
+    public bool Confirm(string text, string caption) => Show(() =>
+        (Owner is null ? MessageBox.Show(text, caption, MessageBoxButton.YesNo) : MessageBox.Show(Owner, text, caption, MessageBoxButton.YesNo)) == MessageBoxResult.Yes);
 
-    public void Inform(string text, string caption)
-    {
-        if (Owner is null) MessageBox.Show(text, caption, MessageBoxButton.OK);
-        else MessageBox.Show(Owner, text, caption, MessageBoxButton.OK);
-    }
+    public void Inform(string text, string caption) => Show(() =>
+        Owner is null ? MessageBox.Show(text, caption, MessageBoxButton.OK) : MessageBox.Show(Owner, text, caption, MessageBoxButton.OK));
 
     public void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 }

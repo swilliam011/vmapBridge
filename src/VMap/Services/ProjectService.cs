@@ -21,6 +21,11 @@ public sealed class ProjectService(BackupService backups, LogService log)
 
     public bool HasPending => _pending.Count > 0;
 
+    public bool IsPending(Store store) => _pending.Contains(store);
+
+    /// <summary>Live reload made the store match the file: nothing is left to write.</summary>
+    public void MarkInSync(Store store) => _pending.Remove(store);
+
     /// <summary>
     /// Loads <paramref name="xlsxPath"/> off the UI thread. On failure the current project
     /// stays loaded and drawn, and the error is returned. videoMap half-switched: an empty

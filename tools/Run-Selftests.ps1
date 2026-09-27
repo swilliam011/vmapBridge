@@ -40,7 +40,8 @@ $runs = @(
     @('m12-basemap', '', @()),
     @('m12-fallback', '', @('--block-host', 'tiles.openfreemap.org')),
     @('m12-fallback', '', @('--block-host', 'tiles.openfreemap.org/planet/')),
-    @('m12-cycle', '', @())
+    @('m12-cycle', '', @()),
+    @('m13-live', 'CH', @())
 )
 
 $failed = 0

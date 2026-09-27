@@ -151,7 +151,9 @@ public sealed class M3EditScenario : ISelfTestScenario
         vm.Editor.Title = "Arrow edit";
         int idxA = vm.Pins.IndexOf(vm.SelectedPinItem!);
         PressDownInPinList(ctx.Window);
-        await Task.Delay(100);
+        // The list can finish the key's navigation a moment later (it may wait for layout);
+        // wait for the selection to move rather than a fixed 100 ms, which failed once under load.
+        for (int i = 0; i < 40 && vm.Selection is Selection.Pin moving && ReferenceEquals(moving.Model, a); i++) await Task.Delay(50);
         ctx.Check("Down arrow saves and selects the next row",
             vm.Selection is Selection.Pin np && ReferenceEquals(np.Model, vm.Pins[idxA + 1].Model) && Row(xlsx, a.ID)?.Title == "Arrow edit",
             $"{vm.Selection.Item?.ID} / {Row(xlsx, a.ID)?.Title}");

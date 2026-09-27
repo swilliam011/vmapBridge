@@ -52,6 +52,9 @@ public sealed class TestDialogService : IDialogService
     public void Inform(string text, string caption) => Informed.Add($"{caption}: {text}");
 
     public void OpenUrl(string url) => Urls.Add(url);
+
+    /// <summary>Scripted answers are instant: no dialog is ever up.</summary>
+    public bool IsShowing => false;
 }
 
 public sealed class TestClipboardService : IClipboardService

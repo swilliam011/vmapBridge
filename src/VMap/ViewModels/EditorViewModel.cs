@@ -52,6 +52,48 @@ public sealed partial class EditorViewModel : ObservableObject
     public void Rebaseline() => _baseline = Fields();
 
     /// <summary>
+    /// The item changed on disk (live reload): every field the user has not touched shows
+    /// the new value, and every field they have edited keeps their text, still dirty, so
+    /// the next save writes it over the new version.
+    /// </summary>
+    public void Rebase(LocationData item)
+    {
+        if (_baseline is null)
+        {
+            LoadFrom(item);
+            return;
+        }
+        string[] fresh = FieldsOf(item);
+        string[] now = Fields();
+        for (int i = 0; i < fresh.Length; i++)
+            if (now[i] == _baseline[i]) SetField(i, fresh[i]);
+        _baseline = fresh;
+    }
+
+    private static string[] FieldsOf(LocationData item) =>
+    [
+        item.Title ?? "", item.Score ?? "", item.Year ?? "", item.Description ?? "", item.Info ?? "", item.Search ?? "",
+        FormatCoordinates(item.Latitude, item.Longitude), item.Sight ?? "",
+        item.SightLat == 0 && item.SightLon == 0 ? "" : FormatCoordinates(item.SightLat, item.SightLon)
+    ];
+
+    private void SetField(int index, string value)
+    {
+        switch (index)
+        {
+            case 0: Title = value; break;
+            case 1: Score = value; break;
+            case 2: Year = value; break;
+            case 3: Description = value; break;
+            case 4: Info = value; break;
+            case 5: Search = value; break;
+            case 6: Coordinates = value; break;
+            case 7: SightTitle = value; break;
+            default: SightCoordinates = value; break;
+        }
+    }
+
+    /// <summary>
     /// A drag moved the item: show and baseline ONLY the new coordinates, so other
     /// fields typed but not yet saved stay dirty. videoMap re-baselined the whole form
     /// here and silently dropped those edits (docs §9 F-06).

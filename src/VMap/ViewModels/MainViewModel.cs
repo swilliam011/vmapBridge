@@ -28,10 +28,12 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ThumbnailCache _thumbs;
     private readonly LogService _log;
     private readonly IClipboardService _clipboard;
+    private readonly LiveReloadService _live;
     private bool _syncingLists;
 
     public MainViewModel(StatusService status, LogService log, ProjectService projects, MapBridge bridge, MapSync map,
-                         IDialogService dialogs, SettingsStore settings, ThumbnailCache thumbs, IClipboardService clipboard)
+                         IDialogService dialogs, SettingsStore settings, ThumbnailCache thumbs, IClipboardService clipboard,
+                         LiveReloadService live)
     {
         Status = status;
         _log = log;
@@ -41,9 +43,11 @@ public sealed partial class MainViewModel : ObservableObject
         _settings = settings;
         _thumbs = thumbs;
         _clipboard = clipboard;
+        _live = live;
         Images = new ImagePanelViewModel(thumbs);
         map.StateRequested += PushAll;
         bridge.MessageReceived += OnMapMessage;
+        StartLiveReload();
     }
 
     public StatusService Status { get; }
@@ -144,6 +148,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var p = Project!;
         Selection = Selection.None;
+        _live.Reset();
         _leaveWarned = false;
         _copiedNode = null;   // a copied pin belongs to the project it came from (F-19)
         _copiedNodeSourceId = null;

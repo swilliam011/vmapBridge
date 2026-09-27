@@ -38,6 +38,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m12-restart"] = () => new Scenarios.M12RestartScenario(),
         ["m12-fallback"] = () => new Scenarios.M12FallbackScenario(),
         ["m12-cycle"] = () => new Scenarios.M12CycleScenario(),
+        ["m13-live"] = () => new Scenarios.M13LiveScenario(),
     };
 
     public async Task<int> RunAsync()

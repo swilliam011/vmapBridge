@@ -502,6 +502,51 @@ If step 1 pastes but doesn't run, the Run click is missing its button by that on
 - **Unit tests: 130** (new: the picker list, the fallback chain, `--block-host` matching, the new options).
 - **Published** to `publish\` (v1.0.0). **Desktop shortcut `VMap.lnk`** → `publish\VMap.exe` (working folder `publish\`), created with the user's OK on 27/09/2026. The old `videoMap.lnk` is untouched.
 
+## After M12: live reload (27/09/2026)
+
+**The user's request:** an AI agent sometimes edits the xlsx, and the app should show the changes live, checked every second.
+
+**What was built:**
+- **`Services\LiveReloadService`** checks the xlsx, `areas.json` and `paths.json` every second.
+  - A check stats each file; only a new size or write time leads to a read.
+  - Only content whose SHA-256 differs from what VMap last read or wrote (the store's fingerprint) is parsed. VMap's own saves therefore cost one hash.
+  - Reading and parsing run off the UI thread.
+  - A file that won't parse (half-written, or broken) is reported once ("X changed on disk but could not be read; not reloaded (…)."). It is re-read when it changes again, so a write caught half-way is picked up once finished.
+  - A missing file (for example mid-replace) is ignored until it returns.
+- **`Domain\LiveMerge`** is a three-way merge per store: mine (in memory), base (what VMap last read or wrote, kept by each store as a `StoreSnapshot`) and theirs (the file now). Items are keyed by ID plus occurrence, so duplicate or blank IDs are fine.
+  - An item only they changed takes their version, and an item only the user changed keeps the user's. A clash goes to the user.
+  - The user's deletions and additions that aren't saved yet survive.
+  - Their deletions apply unless the user had changed that item.
+  - Normally mine equals base, because every edit is saved at once, so the result is simply the file. Mine differs only while a save is pending, for example one refused because the agent wrote first. Then the merged result is written straight away.
+  - Null and "" count as equal, because the xlsx gives "" back for a blank cell VMap wrote from null.
+- **Objects are updated in place** (`AdoptPin/Area/Path`; path nodes matched the same way). The selection, the list rows (thumbnails, scroll position) and any running operation keep valid references.
+  - The lists are diffed (move, insert, remove), not rebuilt.
+  - The map gets the full push without a refit.
+- **The form merges field by field** (`EditorViewModel.Rebase`). Fields the user hasn't touched show the new values; fields they are typing in keep their text and stay dirty, so the next save writes them over the new version.
+- **If the agent deletes the selected item,** the selection clears with no auto-save, and the status says so.
+- **Status facts:** "Reloaded X from disk: a added, c changed, r removed." plus " Unsaved edits kept." and/or " The selected item was removed.". A reload that changes nothing visible is only logged.
+- **Nothing is reloaded while** a project loads, an export or fetch runs, or a dialog is up. `IDialogService.IsShowing` is new, because timers still tick inside a modal MessageBox or file dialog. The next tick after it closes picks the change up.
+- **`MainViewModel.LiveReload.cs`** has a 1 s `DispatcherTimer`, `LiveReloadEnabled`, `LiveReloads` and `HasPendingSaves`. Live reload is on in every selftest too, so the whole suite runs with it.
+
+**Results:**
+- **`m13-live` on CH: 8/8.**
+  - No reload after opening or after VMap's own save.
+  - An agent's xlsx edit (a title changed, a row added, a row removed, written in place with ClosedXML as an agent would) showed in the list, on the map and in the status **268 ms** after the write. The worst case is one tick plus the parse, about 1.1 s.
+  - The selection and its row were the same objects afterwards.
+  - The user's half-typed title was kept while the agent's description for the same pin showed. The switch then saved both into the xlsx.
+  - The agent deleting the selected pin cleared the selection, with the fact.
+  - **A race:** the agent wrote, then the user's save was refused ("changed on disk; not saved."). The next check merged the two, wrote both, and cleared the pending state.
+  - `areas.json` and `paths.json` edits showed: an area resized, and a new node on the map and in the PATH list.
+  - A half-written xlsx was skipped with the fact, and the finished write loaded.
+- **Unit tests: 140** (10 new LiveMergeTests: the merge rules, duplicate IDs, null versus "", node and area adoption, and the editor rebase).
+- **The whole suite, with live reload running in every scenario:**
+  - Debug: 20 of 21 on the first pass. The failure was a `m3-edit` (de-DE) timing flake, not a live-reload fault (trap 16).
+    - The app saved correctly; the test checked a moment before the list finished handling the Down key.
+    - The test now waits for the selection to move, and the rerun passed twice in both cultures.
+  - **Published exe: 21/21, 239 checks.**
+  - The final build was re-published for the Desktop shortcut, and `pub-m3-edit` (both cultures) and `pub-m13-live` pass on it.
+- Each "Reloaded …" line was being logged twice (`Status.Set` already logs); fixed.
+
 ## §6 parity sweep (M12, 27/09/2026)
 
 Every row of plan §6, checked against the code and the tests. **✓** = built and verified, by the selftest or unit test named, or by reading the code where no test applies. **⏳** = built and tested as far as a script can go, with the last live check left for the user (see the manual checks under M6, M9 and M10).
@@ -729,10 +774,11 @@ Every row of plan §6, checked against the code and the tests. **✓** = built a
 13. **Gating Leaflet drags needs more than one switch.** Helpers such as `setPathPinsActive` and `setAreaPinsActive` call `dragging.enable()` whenever something is highlighted, and a snip highlights its node. Every `enable()` has to check the gate too.
 14. **Leaflet deletes `marker.dragging` when the marker leaves the map**, and rebuilds it from `options.draggable` when it is re-added. A drag gate has to set the option for markers that are off the map.
 15. **This harness's Bash turns `\\` into `\` even inside a quoted heredoc.** A Windows path such as `lib\fonts` in a Python string then contains `\f`, a form feed, which the Read view doesn't show. Write edit scripts with the Write tool, and use raw strings for paths.
+16. **A ListBox can finish a key's navigation after the key event returns** (it may wait for layout). `m3-edit` slept a fixed 100 ms after pressing Down and failed once under full-suite load (27/09/2026): the selection moved, and saved, just after the check. UI tests wait for the outcome with a timeout, never a fixed sleep.
 
 ## Open items
 
-All milestones M0-M12 are built. What is left is the user's:
+All milestones M0-M12 are built, plus live reload. What is left is the user's:
 - **Manual checks:**
   - M6: drag an image out of the 🔍 popup.
   - M9: a real right-drag snip, a wheel zoom while framing, Esc.
