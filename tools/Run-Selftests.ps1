@@ -33,7 +33,8 @@ $runs = @(
     @('m8-export', 'CH', @()),
     @('m8-export', 'BOE', @()),
     @('m9-snip', 'CH', @()),
-    @('m10-search', 'TH', @())
+    @('m10-search', 'TH', @()),
+    @('m11-prompt', '', @())
 )
 
 $failed = 0

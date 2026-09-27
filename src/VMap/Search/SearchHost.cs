@@ -1,13 +1,14 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
+using VMap.Map;
 using VMap.Services;
 
 namespace VMap.Search;
 
 /// <summary>
 /// The host half of Area Search (docs §5.6; videoMap cs:3689-3943). The page posts
-/// JSON strings (or objects):
+/// JSON strings or objects (<see cref="PageMessage"/>):
 ///  - COPY {text}: text to the clipboard;
 ///  - READ_CLIPBOARD: the clipboard back through window.__deliverClipboard(text);
 ///  - MACRO_PASTE_RUN / MACRO_DATA_COPY {coords}: synthesised input into the cross-origin
@@ -37,41 +38,9 @@ public sealed class SearchHost
     /// <summary>Macros received while dry-running (selftests): the action and its coordinates.</summary>
     public List<(string Action, Dictionary<string, double> Coords)> RecordedMacros { get; } = [];
 
-    /// <summary>
-    /// Reads one page message. The page posts <c>JSON.stringify(obj)</c>, which arrives as a
-    /// string; a posted object arrives as JSON. A JSON string literal is unwrapped once
-    /// (cs:3689-3711). False when there is no object with a string "action".
-    /// </summary>
-    public static bool TryParse(string? asString, string? asJson, out string action, out JsonElement root)
-    {
-        action = "";
-        root = default;
-        string? json = !string.IsNullOrEmpty(asString) ? asString : asJson;
-        if (string.IsNullOrWhiteSpace(json)) return false;
-        try
-        {
-            if (json.TrimStart().StartsWith('"') && JsonSerializer.Deserialize<string>(json) is { Length: > 0 } inner)
-                json = inner;
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("action", out var a) || a.ValueKind != JsonValueKind.String)
-                return false;
-            action = a.GetString()!;
-            root = doc.RootElement.Clone();
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        string? asString = null;
-        try { asString = e.TryGetWebMessageAsString(); }
-        catch (ArgumentException) { /* an object, not a string */ }
-        if (!TryParse(asString, e.WebMessageAsJson, out string action, out JsonElement root)) return;
+        if (!PageMessage.TryRead(e, out string action, out JsonElement root)) return;
         try
         {
             switch (action)

@@ -21,6 +21,7 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
     private readonly IClipboardService _clipboard;
     private readonly AppOptions _options;
     private SearchWindow? _search;
+    private PromptBuilderWindow? _prompt;
     private int _logLines;
 
     public MainViewModel ViewModel { get; }
@@ -95,24 +96,38 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
         else _bridge.CancelSnip("the window is closing");   // docs §5.5
     }
 
-    // ── Area Search (cs:3556-3569) ─────────────────────────────────────────────
+    // ── Area Search and Prompt Builder (cs:3556-3586) ──────────────────────────
 
     private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
 
+    private void BuildPrompt_Click(object sender, RoutedEventArgs e) => OpenPromptBuilder();
+
     /// <summary>Opens Area Search, or brings the open one forward (one at a time).</summary>
-    internal SearchWindow OpenSearch()
+    internal SearchWindow OpenSearch() =>
+        ShowOne(ref _search, () => new SearchWindow(_factory, _clipboard, _log, _options), "Area Search opened.");
+
+    /// <summary>Opens the Prompt Builder, or brings the open one forward (one at a time).</summary>
+    internal PromptBuilderWindow OpenPromptBuilder() =>
+        ShowOne(ref _prompt, () => new PromptBuilderWindow(_factory, _clipboard, _log), "Prompt Builder opened.");
+
+    private T ShowOne<T>(ref T? slot, Func<T> create, string opened) where T : Window
     {
-        if (_search is not null)
+        if (slot is not null)
         {
-            if (_search.WindowState == WindowState.Minimized) _search.WindowState = WindowState.Normal;
-            _search.Activate();
-            return _search;
+            if (slot.WindowState == WindowState.Minimized) slot.WindowState = WindowState.Normal;
+            slot.Activate();
+            return slot;
         }
-        var win = new SearchWindow(_factory, _clipboard, _log, _options) { Owner = this };
-        win.Closed += (_, _) => { if (ReferenceEquals(_search, win)) _search = null; };
-        _search = win;
+        var win = create();
+        win.Owner = this;
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_search, win)) _search = null;
+            if (ReferenceEquals(_prompt, win)) _prompt = null;
+        };
+        slot = win;
         win.Show();
-        _log.Log("Area Search opened.");
+        _log.Log(opened);
         return win;
     }
 

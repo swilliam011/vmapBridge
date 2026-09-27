@@ -33,6 +33,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m8-export"] = () => new Scenarios.M8ExportScenario(),
         ["m9-snip"] = () => new Scenarios.M9SnipScenario(),
         ["m10-search"] = () => new Scenarios.M10SearchScenario(),
+        ["m11-prompt"] = () => new Scenarios.M11PromptScenario(),
     };
 
     public async Task<int> RunAsync()

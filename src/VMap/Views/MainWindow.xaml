@@ -297,6 +297,7 @@
                                     Margin="0,0,3,0"/>
                             <Button Grid.Column="1"
                                     x:Name="BtnBuildPrompt"
+                                    Click="BuildPrompt_Click"
                                     Content="Build Prompt"
                                     Height="35"
                                     Background="#314d5c"

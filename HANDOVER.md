@@ -17,8 +17,8 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 | M8 | Export (auto) + capture infrastructure | **DONE** (m8-export PASS: CH 10/10 incl. golden match, BOE 9/9) | 26/09/2026 |
 | M9 | Export (manual snip) | **DONE** (m9-snip PASS 12/12) | 26/09/2026 |
 | M10 | Area Search window | **DONE** (m10-search PASS 13/13) | 26/09/2026 |
-| M11 | Prompt Builder | next | |
-| M12 | Basemap polish, packaging | | |
+| M11 | Prompt Builder | **DONE** (m11-prompt PASS 8/8) | 27/09/2026 |
+| M12 | Basemap polish, packaging | next | |
 
 ## M0: what was built
 
@@ -425,9 +425,40 @@ In Area Search, with a town such as Cambridge:
 
 If step 1 pastes but doesn't run, the Run click is missing its button by that one pixel.
 
+## M11: what was built
+
+- **`wwwroot\prompt\generator.html`** is videoMap's page copied verbatim. The diff is only:
+  - the three Google Fonts links, replaced by `fonts.css`;
+  - the subtitles "Research parameters" and "Generated command", with their `.head .sub` CSS, removed.
+  - `generate()`, Copy and the 1,800 ms "Copied" toast are unchanged.
+- **Fonts are local.** Only the styles gen:9 used to request are vendored:
+  - Cormorant Garamond 500, 600 and 500 italic.
+  - Spectral 400, 500, 600 and 400 italic.
+  - Latin and latin-ext subsets, so 14 woff2 files (344 KB) from the `@fontsource` 5.3.0 npm tarballs, each folder with its OFL licence and every file's SHA-256 in `lib\VERSIONS.md`.
+  - `prompt\fonts.css` holds the `@font-face` rules with Google's unicode ranges. The latin subset covers the "↑" in the generated text.
+- **`Views\PromptBuilderWindow`**: "Prompt Builder", `#6b6354`, min(900×1200, 95% of the work area), centred on and owned by the main window, non-modal.
+  - Loads `https://vmap.example/prompt/generator.html` (C-45: the virtual host instead of NavigateToString).
+  - COPY goes to `IClipboardService`, and the WebView is disposed on close.
+- **`Map\PageMessage`** now holds the string-or-object message parsing, shared by Area Search and the Prompt Builder.
+- **"Build Prompt"** opens it (one at a time, like Area Search) and logs "Prompt Builder opened.".
+
+## M11: results (27/09/2026)
+
+- **m11-prompt: 8/8.**
+  - The window is 900×1200, owned, on the vmap.example page. The button reuses the open window, and closing then reopening gives a fresh one.
+  - `generate()` with the defaults gives the expected 11 lines, both on load and on demand. Edited fields (padded with spaces) come through trimmed into the Description, Info and `newList` lines.
+  - **Copy** puts the output on the clipboard and shows "Copied", which is gone again after 1.8 s.
+  - **Fonts:**
+    - There are no requests to any Google Fonts host.
+    - The two faces in use (Cormorant Garamond 600 and Spectral 400) load from `https://vmap.example/lib/fonts/…`, as the only woff2 requests.
+    - They render: in Cormorant, a test string measures 448 px against 488 px in the fallback serif.
+  - There are no `.sub` elements and no title or placeholder attributes, and no shipped page mentions the dropped subtitles or Google Fonts.
+- **Full suite:** 16 runs pass (213 checks). **Unit tests: 123.**
+
 ## Deviations from the plan
 
-- **One Area Search window at a time.** The Search button brings the open one forward instead of opening another.
+- **The fonts live in `libonts\`**, not `promptonts\`, so they fall under the vendoring rule (the licence plus SHA-256 in `lib\VERSIONS.md`). `promptonts.css` points at them.
+- **One Area Search window at a time.** The same goes for the Prompt Builder. Each button brings its open window forward instead of opening another.
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
 
 - **The M0 selftest adds a "settled" check.** A second capture 700 ms after `whenIdle` must match the first to within 0.5% of pixels. This check is what caught the fade trap below.

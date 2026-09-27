@@ -1,8 +1,8 @@
-using VMap.Search;
+using VMap.Map;
 
 namespace VMap.Tests;
 
-/// <summary>M10: Area Search page messages arrive as strings or objects (docs §6 C-43; cs:3689-3711).</summary>
+/// <summary>M10/M11: helper-page messages arrive as strings or objects (docs §6 C-43; cs:3689-3711).</summary>
 public sealed class SearchTests
 {
     [Theory]
@@ -13,7 +13,7 @@ public sealed class SearchTests
     [InlineData("", """{"action":"MACRO_PASTE_RUN","runX":1}""", "MACRO_PASTE_RUN")]      // empty string falls back to the JSON
     public void TryParse_AcceptsStringsAndObjects(string? asString, string? asJson, string expected)
     {
-        Assert.True(SearchHost.TryParse(asString, asJson, out string action, out var root));
+        Assert.True(PageMessage.TryParse(asString, asJson, out string action, out var root));
         Assert.Equal(expected, action);
         Assert.Equal(System.Text.Json.JsonValueKind.Object, root.ValueKind);
     }
@@ -27,15 +27,15 @@ public sealed class SearchTests
     [InlineData(""" "just text" """)]
     public void TryParse_RejectsAnythingWithoutAnAction(string text)
     {
-        Assert.False(SearchHost.TryParse(text, null, out _, out _));
-        Assert.False(SearchHost.TryParse(null, text, out _, out _));
+        Assert.False(PageMessage.TryParse(text, null, out _, out _));
+        Assert.False(PageMessage.TryParse(null, text, out _, out _));
     }
 
     [Fact]
     public void TryParse_CopyTextSurvivesEscapes()
     {
         string posted = System.Text.Json.JsonSerializer.Serialize(new { action = "COPY", text = "a,\"b\"\né" });
-        Assert.True(SearchHost.TryParse(posted, null, out _, out var root));
+        Assert.True(PageMessage.TryParse(posted, null, out _, out var root));
         Assert.Equal("a,\"b\"\né", root.GetProperty("text").GetString());
     }
 }

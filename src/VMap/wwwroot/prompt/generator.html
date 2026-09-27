@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>List Builder</title>
+<link href='fonts.css' rel='stylesheet'>
+<style>
+    :root {
+        --paper:      #f6f1e3;
+        --paper-2:    #efe8d4;
+        --ink:        #2b2620;
+        --ink-soft:   #5c554a;
+        --rule:       #c9bfa6;
+        --accent:     #314d5c;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 18px;
+        height: 100vh;
+        overflow: hidden;
+        color: var(--ink);
+        font-family: 'Spectral', serif;
+        background:
+            radial-gradient(1200px 700px at 50% -10%, rgba(0,0,0,0.04), transparent 60%),
+            #6b6354;
+    }
+    .sheet {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background-color: var(--paper);
+        background-image:
+            radial-gradient(circle at 18% 12%, rgba(150,130,90,0.10), transparent 40%),
+            radial-gradient(circle at 82% 88%, rgba(150,130,90,0.10), transparent 40%);
+        border-radius: 3px;
+        padding: 20px 32px 22px;
+        overflow: hidden;
+        box-shadow:
+            0 2px 0 rgba(255,255,255,0.5) inset,
+            0 24px 50px -18px rgba(0,0,0,0.55),
+            0 2px 6px rgba(0,0,0,0.3);
+        animation: rise .6s cubic-bezier(.2,.8,.2,1) both;
+    }
+    .sheet.output { animation-delay: .08s; }
+    @keyframes rise {
+        from { opacity: 0; transform: translateY(16px); }
+        to   { opacity: 1; transform: none; }
+    }
+    .sheet::before {
+        content: '';
+        position: absolute; inset: 0;
+        background-image: repeating-linear-gradient(0deg, transparent 0 31px, rgba(120,100,60,0.04) 31px 32px);
+        pointer-events: none;
+        border-radius: 3px;
+    }
+    .head {
+        position: relative;
+        flex: 0 0 auto;
+        border-bottom: 1.5px solid var(--ink);
+        padding-bottom: 12px;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+    }
+    .head h1 {
+        margin: 0;
+        font-family: 'Cormorant Garamond', serif;
+        font-weight: 600;
+        font-size: clamp(22px, 2.8vh, 30px);
+        letter-spacing: .01em;
+    }
+    .questions {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        grid-auto-rows: 1fr;
+        column-gap: 44px;
+        row-gap: clamp(6px, 1.4vh, 18px);
+        align-content: space-around;
+    }
+    @media (max-width: 720px) { .questions { grid-template-columns: 1fr; } }
+    .q {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+    }
+    label {
+        font-family: 'Cormorant Garamond', serif;
+        font-weight: 600;
+        font-size: clamp(14px, 1.8vh, 17px);
+        letter-spacing: .01em;
+        color: var(--ink);
+    }
+    input {
+        width: 100%;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-family: 'Spectral', serif;
+        font-size: clamp(14px, 1.8vh, 16px);
+        color: var(--accent);
+        padding: 3px 2px 4px;
+        border-bottom: 1.5px solid var(--rule);
+        transition: border-color .15s ease, background .15s ease;
+    }
+    input:focus {
+        border-bottom-color: var(--accent);
+        background: rgba(49,77,92,0.05);
+    }
+    input::placeholder { color: #b6ab90; font-style: italic; }
+    .actions {
+        flex: 0 0 auto;
+        margin-top: 12px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+    }
+    button {
+        font-family: 'Cormorant Garamond', serif;
+        font-weight: 600;
+        font-size: 17px;
+        letter-spacing: .04em;
+        padding: 9px 26px;
+        cursor: pointer;
+        color: var(--paper);
+        background: var(--ink);
+        border: 1px solid var(--ink);
+        border-radius: 3px;
+        box-shadow: 2px 2px 0 rgba(0,0,0,0.25);
+        transition: transform .1s ease, box-shadow .1s ease, background .15s ease;
+    }
+    button:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 rgba(0,0,0,0.3); }
+    button:active { transform: translate(1px,1px); box-shadow: 1px 1px 0 rgba(0,0,0,0.25); }
+    button.ghost {
+        color: var(--ink);
+        background: transparent;
+        box-shadow: 2px 2px 0 rgba(0,0,0,0.12);
+    }
+    button.ghost:hover { background: rgba(0,0,0,0.04); }
+    .output .head { align-items: center; }
+    .output .head .ghost { font-size: 14px; padding: 6px 18px; }
+    .out-body { flex: 1 1 auto; min-height: 0; }
+    textarea {
+        width: 100%;
+        height: 100%;
+        display: block;
+        resize: none;
+        white-space: pre;
+        border: 1px dashed var(--rule);
+        border-radius: 3px;
+        background:
+            repeating-linear-gradient(0deg, transparent 0 27px, rgba(120,100,60,0.07) 27px 28px),
+            rgba(255,255,255,0.35);
+        color: var(--ink);
+        padding: 14px 16px;
+        font-family: 'Spectral', serif;
+        font-size: 13.5px;
+        line-height: 28px;
+        outline: none;
+        overflow: auto;
+    }
+    textarea:focus { border-color: var(--accent); }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-thumb { background: #b9ad8f; border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    .toast {
+        position: fixed; bottom: 28px; left: 50%;
+        transform: translateX(-50%) translateY(20px);
+        background: var(--accent); color: #fff;
+        font-family: 'Cormorant Garamond', serif;
+        font-weight: 600; font-size: 16px; letter-spacing: .08em;
+        padding: 8px 22px; border-radius: 3px;
+        box-shadow: 0 12px 30px -10px rgba(0,0,0,0.6);
+        opacity: 0; pointer-events: none;
+        transition: opacity .25s ease, transform .25s ease; z-index: 50;
+    }
+    .toast.show { opacity: .96; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class='sheet questionnaire'>
+    <div class='head'>
+        <div>
+            <h1>List Builder</h1>
+        </div>
+    </div>
+    <div class='questions'>
+        <div class='q'>
+            <label for='length'>Length of list</label>
+            <input id='length' value='10'>
+        </div>
+        <div class='q'>
+            <label for='location'>Location</label>
+            <input id='location' value='Anywhere'>
+        </div>
+        <div class='q'>
+            <label for='radius'>Radius (km)</label>
+            <input id='radius' value='2'>
+        </div>
+        <div class='q'>
+            <label for='type'>Type of thing</label>
+            <input id='type' value='Anything'>
+        </div>
+        <div class='q'>
+            <label for='condition'>Ranking condition</label>
+            <input id='condition' value='Anyhow'>
+        </div>
+        <div class='q'>
+            <label for='descSec'>Description length (sec)</label>
+            <input id='descSec' value='10'>
+        </div>
+        <div class='q'>
+            <label for='descType'>Description type</label>
+            <input id='descType' value='spiel'>
+        </div>
+        <div class='q'>
+            <label for='infoLen'>Info length (sec)</label>
+            <input id='infoLen' value='10'>
+        </div>
+        <div class='q'>
+            <label for='infoType'>Info type</label>
+            <input id='infoType' value='notable architectural features'>
+        </div>
+    </div>
+    <div class='actions'>
+        <button onclick='generate()'>Generate</button>
+    </div>
+</div>
+<div class='sheet output'>
+    <div class='head'>
+        <div>
+            <h1>Output</h1>
+        </div>
+        <button class='ghost' onclick='copyOutput()'>Copy to Clipboard</button>
+    </div>
+    <div class='out-body'>
+        <textarea id='output' spellcheck='false'></textarea>
+    </div>
+</div>
+<div class='toast' id='toast'>Copied</div>
+<script>
+function generate() {
+    var v = function(id){ return document.getElementById(id).value.trim(); };
+    var length = v('length'), location = v('location'), radius = v('radius'),
+        type = v('type'), condition = v('condition'), descSec = v('descSec'),
+        descType = v('descType'), infoLen = v('infoLen'), infoType = v('infoType');
+    document.getElementById('output').value =
+'command:newList <length> <location> <rad km> <type> <cond>\n' +
+'method:research <type>@<location>in<rad km>,rank/<cond>\u2191\n' +
+'output as csv with header row: ID,Title,Year,Latitude,Longitude,Description,Info,Search,Score,Sight,SightLat,SightLon\n' +
+'data put within \"\" = Title, Year, Description, Info, Search, Sight\n' +
+'data put without \"\" = Latitude, Longitude, Score, SightLat, SightLon\n' +
+'Description = ~' + descSec + ' sec ' + descType + '\n' +
+'Info = ~' + infoLen + ' sec ' + infoType + '\n' +
+'Search = precise image search term for the item\n' +
+'Score always = 0\n' +
+'Sight = most photogenic sight within 0.5km\n' +
+'newList ' + length + ' \"' + location + '\" ' + radius + ' \"' + type + '\" \"' + condition + '\"';
+}
+function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+function copyOutput() {
+    var text = document.getElementById('output').value;
+    try {
+        if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage({ action: 'COPY', text: text });
+            showToast('Copied');
+            return;
+        }
+    } catch (e) {}
+    try {
+        navigator.clipboard.writeText(text);
+        showToast('Copied');
+    } catch (err) {
+        showToast('Copy failed');
+    }
+}
+window.onload = generate;
+</script>
+</body>
+</html>
