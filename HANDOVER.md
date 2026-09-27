@@ -482,6 +482,7 @@ If step 1 pastes but doesn't run, the Run click is missing its button by that on
 12. **Bash heredocs die on some apostrophes and escapes in this harness.** Write the edit script with the Write tool and run it.
 13. **Gating Leaflet drags needs more than one switch.** Helpers such as `setPathPinsActive` and `setAreaPinsActive` call `dragging.enable()` whenever something is highlighted, and a snip highlights its node. Every `enable()` has to check the gate too.
 14. **Leaflet deletes `marker.dragging` when the marker leaves the map**, and rebuilds it from `options.draggable` when it is re-added. A drag gate has to set the option for markers that are off the map.
+15. **This harness's Bash turns `\\` into `\` even inside a quoted heredoc.** A Windows path such as `lib\fonts` in a Python string then contains `\f`, a form feed, which the Read view doesn't show. Write edit scripts with the Write tool, and use raw strings for paths.
 
 ## Open items
 
