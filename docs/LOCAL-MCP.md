@@ -44,10 +44,22 @@ For multiple app instances, use different explicit endpoint names in both launch
 | `vmap_update_pin` | Patch supplied fields of an explicit string ID; preserve all omitted fields. Refresh selected editor if applicable. |
 | `vmap_create_area` | Create normal or TL square area with app ID. Bottom-right anchor, default 200 m, optional size and TL flag. |
 | `vmap_select` | Select/focus pin, area or path node; selecting a path selects its first node. Re-focusing the existing selection works. |
+| `vmap_attach_pin_image` | Attach a local file or direct HTTP/HTTPS image URL to an explicit pin. Refuses existing images; uses the app's decode, square crop, image storage and refresh pipeline. |
+| `vmap_get_pin_image` | Read a pin's active image paths, displayed file, byte sizes and SHA-256 digests, plus current project state/revision. |
 
 Pin fields: title, year, latitude, longitude, description, info, search, score, sight, sightLat, sightLon. IDs are always strings. Title/latitude/longitude are required on creation; omitted fields on updates stay unchanged. Empty strings clear text fields. Null, unknown fields, out-of-range/non-finite coordinates and duplicate JSON keys are rejected before editing. IDs and route-node status cannot be patched.
 
 Start with `vmap_state`. Every other tool requires its `projectToken`; every modifying tool additionally requires a fresh `expectedRevision` and a UUID `requestId`. Read results include state/revision. A successful write returns `data.application` and `data.map` separately.
+
+### Attaching images (connector 0.2)
+
+Call `vmap_attach_pin_image` with `id`, `sourceKind` (`file` or `url`), and `source`, alongside the normal projectToken/expectedRevision/requestId. `file` requires an existing absolute local path; `url` requires a direct HTTP/HTTPS image URL without embedded credentials. A search page or HTML page is not an image. The source is decoded and cropped to a centered square using the existing application behavior; attachment does not change pin fields or selection.
+
+This tool only fills an empty image slot. It refuses an existing image rather than replacing it or adding an invisible second image. Ambiguous/sanitized/case-colliding image IDs are refused. After asynchronous input loading it rechecks the captured project/pin, revision, clean editor, pending saves, busy state and existing image slot. Storage uses a staged non-overwriting file move and does not move existing images to `_deleted`. UI drop/paste replacement behavior remains unchanged.
+
+Image responses use `data.imageSaved`, `savedFile`, `image` and `refresh`, rather than the ordinary application/map pair. `refresh.completed`, `thumbnailPresent`, `targetStillSelected` and `selectedPanelHasImage` describe application cache/panel state; they are not screenshot or map-render acknowledgement. A refresh failure can return `imageSaved: true`. Use `vmap_get_pin_image` to verify the active path and stored bytes' SHA-256 digest; `files: []` means no active image. Image file names, lengths and write timestamps now participate in the project revision. Stored image state is scanned again rather than trusting a stale index.
+
+Stable request replay applies to images too. After a timeout or disconnected client, retry with the same ID and arguments, or inspect image state; do not blindly issue another attachment. Existing downloader timing/format limitations still apply. Direct HTTP was exercised with a local image fixture; HTTPS uses the same application downloader. There is no search, webpage extraction, batch image retrieval, replacement or image deletion tool. Restart/reload the Codex MCP connection to discover the two added tools; the registered command remains unchanged.
 
 ### Results, concurrency and retries
 
@@ -68,7 +80,7 @@ Start with `vmap_state`. Every other tool requires its `projectToken`; every mod
 | Pins and their editor fields | Read/create/update/select/focus implemented. Delete and bulk mutation intentionally absent. |
 | Normal/TL areas | Read/create/select implemented. Existing bottom-right/corner-offset geometry preserved. Corner editing, resizing existing areas and deletion remain UI operations. TL image aggregation stays derived. |
 | Paths/content stops/route nodes | Read ordered structure and select/focus implemented. Creation, insertion, endpoint extension, copy/paste and deletion remain UI operations. Future operations must preserve non-forking chains, fresh IDs, copied images and two-node deletion rules. |
-| Image drag/drop/paste and derived grids | Existing UI only. A future operation must bind an explicit original target and retain non-destructive image replacement. |
+| Image files/URLs, drag/drop/paste and derived grids | Explicit pin attachment and readable image state implemented. UI drop/paste retained; no MCP replacement/delete or area-image attachment. Derived grid behavior remains with the existing UI. |
 | Fetch Image / Fetch All | UI only. Existing DuckDuckGo screenshot/crop pipeline, cancellation and looked-at tracking; not original-image search/download. |
 | CSV import and clipboard append | UI only. Future API should use parser and application allocation rules with explicit project/append semantics. |
 | Word export, auto/manual map capture | UI only. Requires a separate long-running operation with export locking, progress/cancellation, map restoration, route-node exclusion and TL/orphan-page rules. |
@@ -100,3 +112,12 @@ Protocol/setup references: [official Codex MCP configuration](https://learn.chat
 - Existing `m3-edit`: 20/20 passed; report `.sandbox/bridge-regression-edit/report/report.json`.
 - Actual `desktop` endpoint: registered in Codex, then connected to a normal visible VMap instance. Two pins were created and selected through MCP in `.sandbox/bridge-demo-20260927-110128/BridgeDemo.xlsx`. Receipts are beside that file. Saved state and map acknowledgement were confirmed separately. The selftest screenshot was captured before basemap tiles were complete and is not used as proof of visual completion.
 - Source checkout was clean at matching base `f384a25` (live reload included). The user's Desktop test map and its sidecar were never opened, edited or copied by this work.
+
+### Image capability verification (same date, follow-up)
+
+- Build: zero warnings/errors. Unit tests: **150/150**, no skips.
+- New `m15-bridge-images`: **13/13** through real MCP, including local files, direct HTTP, selected/unselected targets, selection changes during download, dirty-editor recheck, crop, digest read-back, duplicate replay and existing-image refusal. Report `.sandbox/m15-images/report.json`.
+- Full bridge regression: **31/31**, report `.sandbox/m14-after-images/report.json`.
+- Existing UI images regression: **13/13**, report `.sandbox/image-bridge-ui-final/report/report.json`; covers drop, URL target binding, paste, replacement, deletion, fetch and stop behavior. The initial attempt used relative paths unsupported by that scenario; rerun on a fresh fixture with absolute paths passed.
+- Butler Buildings was confirmed clean, closed normally, and reopened in the updated app with **80 pins and selection 76**, clean editor and no pending saves. Its workbook and existing sidecar backup matched pre-restart hashes. No images were attached to the real project. Restore/version/tool-list receipt: `.sandbox/restored-butler-image-bridge.json`.
+- `C:\Users\swill\Desktop\test\NewMap.xlsx` was already absent at the supplied path at the start of this follow-up; no such file or sidecar was created or modified.

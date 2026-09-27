@@ -2,8 +2,8 @@ namespace VMap.Bridge;
 
 public static class ToolCatalog
 {
-    public static readonly string[] ReadTools = ["vmap_state", "vmap_list", "vmap_get"];
-    public static readonly string[] WriteTools = ["vmap_create_project", "vmap_open_project", "vmap_create_pin", "vmap_update_pin", "vmap_create_area", "vmap_select"];
+    public static readonly string[] ReadTools = ["vmap_state", "vmap_list", "vmap_get", "vmap_get_pin_image"];
+    public static readonly string[] WriteTools = ["vmap_create_project", "vmap_open_project", "vmap_create_pin", "vmap_update_pin", "vmap_create_area", "vmap_select", "vmap_attach_pin_image"];
     public static bool IsWrite(string name) => WriteTools.Contains(name);
     public static bool IsKnown(string name) => IsWrite(name) || ReadTools.Contains(name);
 
@@ -31,7 +31,12 @@ public static class ToolCatalog
         }
         if (name is "vmap_list" or "vmap_get" or "vmap_select")
             Add("kind", new { type = "string", @enum = new[] { "pin", "area", "pathNode", "path" } });
-        if (name is "vmap_get" or "vmap_select" or "vmap_update_pin") Add("id", Text("Exact string ID; numeric-looking IDs remain strings."));
+        if (name is "vmap_get" or "vmap_select" or "vmap_update_pin" or "vmap_get_pin_image" or "vmap_attach_pin_image") Add("id", Text("Exact string ID; numeric-looking IDs remain strings."));
+        if (name == "vmap_attach_pin_image")
+        {
+            Add("sourceKind", new { type = "string", @enum = new[] { "file", "url" } });
+            Add("source", Text("Absolute local image file or direct HTTP/HTTPS image URL, matching sourceKind. Not a webpage/search URL. Cropped to a centered square. Existing images are never replaced by this tool."));
+        }
         if (name is "vmap_get" or "vmap_select") Add("pathId", Text("Required for pathNode, to identify its containing path."), false);
         if (name == "vmap_list")
         {
@@ -53,6 +58,8 @@ public static class ToolCatalog
             "vmap_state" => "Read the connected running VMap instance, active project identity/revision, busy/unsaved flags, selection and map readiness. No file editing.",
             "vmap_list" => "Page through current app pins, areas, paths or path nodes. Paths are summaries; use get for nodes. Includes revision for subsequent operations.",
             "vmap_get" => "Read one unambiguous item from the running app. Includes revision. Duplicate IDs are refused.",
+            "vmap_get_pin_image" => "Read image attachment state for an explicit pin: active files, displayed file, bytes and SHA-256. No image means files is empty. Includes fresh project revision.",
+            "vmap_attach_pin_image" => "Attach an image file or direct HTTP/HTTPS image URL to an explicit pin through VMap's image pipeline. Refuses any existing image, ambiguous image IDs, stale project/revision or dirty editor. Does not change selection. Returns imageSaved and refresh separately; image persistence does not edit XLSX. Retry uncertain outcomes with identical requestId and arguments.",
             "vmap_create_project" => "Create a new empty map through VMap and open it. Never overwrites a project. Refuses busy or unsaved state.",
             "vmap_open_project" => "Open an existing map through VMap. Refuses busy or unsaved state and stale project identity.",
             "vmap_create_pin" => "Create a pin with an app-allocated ID, save through VMap and refresh the map. Returns saved separately from map acknowledgement.",
@@ -61,6 +68,6 @@ public static class ToolCatalog
             _ => "Select an explicit pin, area or path node and optionally focus it. For path, selects its first node. Refuses unsaved editor state. Map acknowledgement is not a screenshot or tile-completion guarantee."
         };
         return (object)new { name, description, inputSchema = new { type = "object", properties = props, required, additionalProperties = false },
-            annotations = new { readOnlyHint = !IsWrite(name), destructiveHint = name == "vmap_update_pin", idempotentHint = false, openWorldHint = false } };
+            annotations = new { readOnlyHint = !IsWrite(name), destructiveHint = name == "vmap_update_pin", idempotentHint = false, openWorldHint = name == "vmap_attach_pin_image" } };
     }).ToArray();
 }

@@ -70,24 +70,33 @@ public sealed partial class MainViewModel
         await SaveInputAsync(target, input);
     }
 
-    private async Task<bool> SaveInputAsync(ImageTarget target, ImageInput input)
+    private sealed record ImageSaveResult(string? SavedFile, bool Refreshed, string? Error);
+
+    private async Task<bool> SaveInputAsync(ImageTarget target, ImageInput input) =>
+        (await SaveImageInputAsync(target, input)).Error is null;
+
+    // Bridge and UI share decode, crop, persistence and refresh. The optional guard runs
+    // after asynchronous loading, immediately before writing to the captured target.
+    private async Task<ImageSaveResult> SaveImageInputAsync(ImageTarget target, ImageInput input, Func<string?>? beforeSave = null, bool replaceExisting = true)
     {
+        string? file = null;
         try
         {
             BitmapSource bmp = input.Bitmap
                                ?? (input.File is { } f
                                    ? await Task.Run(() => ImageCodec.DecodeFile(f))
                                    : ImageCodec.Decode(await ImageDownloader.GetBytesAsync(input.Url!)));
-            string file = target.Project.Images.SaveSquare(target.Item.ID!, bmp, DateTime.Now);
+            if (beforeSave?.Invoke() is { } refusal) return new(null, false, refusal);
+            file = target.Project.Images.SaveSquare(target.Item.ID!, bmp, DateTime.Now, replaceExisting);
             _thumbs.Forget(file);
             await AfterImageSavedAsync(target);
             Status.Set("Image saved.");
-            return true;
+            return new(file, true, null);
         }
         catch (Exception ex)
         {
-            Status.Set($"Image not saved: {ex.Message}");
-            return false;
+            Status.Set(file is null ? $"Image not saved: {ex.Message}" : $"Image saved; refresh failed: {ex.Message}");
+            return new(file, false, ex.Message);
         }
     }
 

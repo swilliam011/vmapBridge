@@ -75,10 +75,15 @@ public sealed partial class ImageStore(string imagesFolder)
     /// centred square at source pixels, write the PNG, and only then move the ID's older
     /// files to _deleted\. The old app deleted first, so a failed write lost the image.
     /// </summary>
-    public string SaveSquare(string id, BitmapSource source, DateTime now)
+    public string SaveSquare(string id, BitmapSource source, DateTime now, bool replaceExisting = true)
     {
         string safe = SafeId(id);
         if (safe.Length == 0) throw new ArgumentException("An image needs an item ID.", nameof(id));
+        if (!replaceExisting)
+        {
+            Invalidate();
+            if (FilesFor(id).Count != 0) throw new IOException("An image already exists for this item.");
+        }
         Directory.CreateDirectory(Folder);
         string target = Path.Combine(Folder, $"{safe}_{now:yyyyMMddHHmmss}.png");
         var enc = new PngBitmapEncoder();
@@ -86,9 +91,17 @@ public sealed partial class ImageStore(string imagesFolder)
         using (var ms = new MemoryStream())
         {
             enc.Save(ms);
-            Persistence.AtomicFile.WriteAllBytes(target, ms.ToArray());
+            if (replaceExisting) Persistence.AtomicFile.WriteAllBytes(target, ms.ToArray());
+            else
+            {
+                // Stage then atomically move without overwrite, even if another process
+                // races the bridge's preflight check. Never delete/move existing images.
+                string staging = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+                try { File.WriteAllBytes(staging, ms.ToArray()); File.Move(staging, target, overwrite: false); }
+                finally { if (File.Exists(staging)) File.Delete(staging); }
+            }
         }
-        foreach (string old in FilesFor(id).Where(f => !string.Equals(f, target, StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (string old in (replaceExisting ? FilesFor(id) : []).Where(f => !string.Equals(f, target, StringComparison.OrdinalIgnoreCase)).ToList())
             MoveToDeleted(old);
         Invalidate();
         return target;

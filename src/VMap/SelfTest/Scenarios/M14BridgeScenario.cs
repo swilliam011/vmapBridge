@@ -20,7 +20,7 @@ public sealed class M14BridgeScenario : ISelfTestScenario
         var init = await client.Rpc("initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "VMap-integration", version = "1" } });
         ctx.Check("MCP initialize", init.GetProperty("result").GetProperty("protocolVersion").GetString() == "2025-11-25");
         var listed = await client.Rpc("tools/list", new { });
-        ctx.Check("nine bounded tools", listed.GetProperty("result").GetProperty("tools").GetArrayLength() == 9);
+        ctx.Check("eleven bounded tools", listed.GetProperty("result").GetProperty("tools").GetArrayLength() == 11);
         var vm = ctx.Window.ViewModel;
         vm.LiveReloadEnabled = false; // explicitly stage races; automatic reload checked below
         var state = await State();
@@ -129,7 +129,7 @@ public sealed class M14BridgeScenario : ISelfTestScenario
     private static bool Ok(JsonElement e) => e.GetProperty("ok").GetBoolean();
     private static string? Code(JsonElement e) => e.GetProperty("code").GetString();
 
-    private sealed class Client : IDisposable
+    internal sealed class Client : IDisposable
     {
         private readonly Process _process;
         private int _id;

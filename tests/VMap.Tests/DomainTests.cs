@@ -65,6 +65,19 @@ public sealed class DomainTests : TempDirTest
     }
 
     [Fact]
+    public void SaveSquare_AppendOnlyRefusesExistingWithoutMovingOrOverwriting()
+    {
+        var store = new ImageStore(Dir);
+        var stamp = new DateTime(2026, 9, 27, 12, 0, 0);
+        string file = store.SaveSquare("5", Solid(4, 2), stamp, replaceExisting: false);
+        byte[] before = File.ReadAllBytes(file);
+        Assert.Throws<IOException>(() => store.SaveSquare("5", Solid(8, 6), stamp, replaceExisting: false));
+        Assert.Equal(before, File.ReadAllBytes(file));
+        Assert.Single(store.FilesFor("5"));
+        Assert.False(Directory.Exists(store.DeletedFolder));
+    }
+
+    [Fact]
     public void MoveAllToDeleted_AndNameClash_GetsSuffix()
     {
         Touch("7_20260101000000.png");

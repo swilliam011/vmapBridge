@@ -40,6 +40,7 @@ public sealed class SelfTestRunner(AppOptions options, MainWindow window, MapBri
         ["m12-cycle"] = () => new Scenarios.M12CycleScenario(),
         ["m13-live"] = () => new Scenarios.M13LiveScenario(),
         ["m14-bridge"] = () => new Scenarios.M14BridgeScenario(),
+        ["m15-bridge-images"] = () => new Scenarios.M15BridgeImagesScenario(),
     };
 
     public async Task<int> RunAsync()

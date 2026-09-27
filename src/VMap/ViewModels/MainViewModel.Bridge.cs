@@ -32,7 +32,8 @@ public sealed partial class MainViewModel
 
     private string BridgeRevision() => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
     {
-        token = BridgeToken(), pins = Project?.Pins, areas = Project?.Areas, paths = Project?.Paths
+        token = BridgeToken(), pins = Project?.Pins, areas = Project?.Areas, paths = Project?.Paths,
+        images = BridgeImageInventory()
     }, Wire.Json)));
 
     private object BridgeSelection() => Selection switch
@@ -127,6 +128,8 @@ public sealed partial class MainViewModel
         }
         var p = Project;
         if (p is null) return Fail("no_project", "Open or create a project first.");
+        if (call.Tool is "vmap_get_pin_image" or "vmap_attach_pin_image")
+            return await BridgePinImageAsync(call, p);
         if (call.Tool == "vmap_list")
         {
             IEnumerable<object> items = S("kind") switch

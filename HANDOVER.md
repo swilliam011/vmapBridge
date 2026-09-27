@@ -4,6 +4,12 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 
 ## Milestones
 
+### MCP pin image attachment (27/09/2026 follow-up)
+
+Connector 0.2 adds `vmap_attach_pin_image` (explicit pin, absolute local file or direct HTTP/HTTPS URL) and `vmap_get_pin_image` (active files/displayed image, sizes and SHA-256). Reuses the UI's decoding/cropping/storage/refresh pipeline. Attach only fills an empty slot and never replaces an existing image. Before persistence, asynchronous loads recheck project/pin identity, revision, busy/dirty/pending-save state and image ownership. Image metadata participates in revision checks, and stable request receipts prevent repeated attachment. Image-save and cache/panel-refresh outcomes are separate. Ordinary UI image replacement behavior is preserved.
+
+Fresh checks: build 0 warnings/errors; **150 unit tests**, **13 image-MCP checks**, **31 bridge regression checks**, **13 existing image-UI checks**, all passed. Tests used disposable projects. Butler Buildings was reopened with its original 80 pins and selection 76, clean state; recorded workbook/sidecar hashes remained unchanged. No test image was attached to the user map. `NewMap.xlsx` was absent at the supplied Desktop path before this follow-up and was not touched. The updated app is running and the registered MCP executable is unchanged; clients need to restart/reload their MCP connection to discover the new tools. See `docs/LOCAL-MCP.md` for arguments, results and report paths.
+
 ### Direct local MCP bridge (27/09/2026)
 
 Implemented in an isolated Codex worktree, based on `f384a25` including live reload. The source checkout was clean and unchanged. No real user maps were opened or modified; all tests used new projects or copied frozen fixtures under this worktree's `.sandbox`.
