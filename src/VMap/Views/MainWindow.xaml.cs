@@ -96,6 +96,14 @@ public partial class MainWindow : Window, IImageHost, Export.IMapCapture
         else _bridge.CancelSnip("the window is closing");   // docs §5.5
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        // Release the browser controller before process shutdown. Otherwise a rapid
+        // restart can leave the shared WebView2 profile held by an orphaned browser.
+        MapControl.Dispose();
+        base.OnClosed(e);
+    }
+
     // ── Area Search and Prompt Builder (cs:3556-3586) ──────────────────────────
 
     private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();

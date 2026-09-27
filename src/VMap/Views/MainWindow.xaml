@@ -234,18 +234,17 @@
                 BorderThickness="1,0,0,0"
                 IsEnabled="{Binding IsNotExporting}">
             <Grid>
-                <!-- Row 0 (*): the form, in its own ScrollViewer, so a long wrapping
-                     DESCRIPTION scrolls instead of starving the image row (the old
-                     scrollbar flicker). Row 1 (Auto): images. Row 2 (Auto): buttons. -->
+                <!-- Form and images flow together, so the image starts directly below
+                     SIGHT GPS. Scroll on smaller windows; keep action buttons pinned. -->
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <ScrollViewer Grid.Row="0"
+                <ScrollViewer x:Name="DetailsScroll" Grid.Row="0"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
                     <StackPanel Margin="10,10,10,0">
 
                         <ProgressBar x:Name="ImportProgress"
@@ -427,11 +426,9 @@
                         </DockPanel>
 
                     </StackPanel>
-                </ScrollViewer>
 
-                <!-- ── Row 1: image area ── -->
-                <Grid Grid.Row="1"
-                      Margin="10,0,10,6">
+                <!-- Image area follows the fields without a stretch-row gap. -->
+                <Grid Margin="10,8,10,6">
 
                     <DockPanel x:Name="NormalImagePanel"
                                Visibility="{Binding Images.IsSingle, Converter={StaticResource BoolToVis}}">
@@ -498,9 +495,9 @@
                                        VerticalAlignment="Center"/>
                         </DockPanel>
 
-                        <!-- One image in a fixed 160x160 slot. The Border stays stretched to
-                             the full sidebar width because Fetch Image temporarily puts its
-                             capture WebView2 in here as the Child. -->
+                        <!-- Up to 480px square, scaled down to the available pane width
+                             and viewport height. Keep the drop zone full-width for the
+                             temporary Fetch Image capture WebView2. -->
                         <Border x:Name="ImageDropZone"
                                 AllowDrop="True"
                                 DragOver="ImageDropZone_DragOver"
@@ -510,8 +507,12 @@
                                 BorderThickness="2"
                                 BorderBrush="Transparent"
                                 CornerRadius="4">
-                            <Grid Width="160"
-                                  Height="160"
+                            <Viewbox MaxWidth="480"
+                                     MaxHeight="{Binding ActualHeight, ElementName=DetailsScroll}"
+                                     Stretch="Uniform" StretchDirection="DownOnly"
+                                     HorizontalAlignment="Center">
+                            <Grid Width="480"
+                                  Height="480"
                                   HorizontalAlignment="Center"
                                   Margin="0,2,0,4">
                                 <Border CornerRadius="4"
@@ -522,8 +523,8 @@
                                               ItemsSource="{Binding Images.SingleImages}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Width="160"
-                                                    Height="160"
+                                            <Border Width="480"
+                                                    Height="480"
                                                     CornerRadius="4"
                                                     ClipToBounds="True"
                                                     Background="White"
@@ -543,6 +544,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </Grid>
+                            </Viewbox>
                         </Border>
                     </DockPanel>
 
@@ -590,9 +592,11 @@
                         </Border>
                     </DockPanel>
                 </Grid>
+                    </StackPanel>
+                </ScrollViewer>
 
-                <!-- ── Row 2: action buttons, status line, collapsible debug ── -->
-                <StackPanel Grid.Row="2">
+                <!-- Action buttons, status line, collapsible debug stay reachable. -->
+                <StackPanel Grid.Row="1">
 
                     <Button x:Name="BtnCopyPin"
                             Command="{Binding CopyPinCommand}"

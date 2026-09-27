@@ -4,6 +4,12 @@ A living build log. The plan in `docs\VMAP-PLAN.md` (v1.2) is the authority, and
 
 ## Milestones
 
+### Larger square image preview and restart recovery (27/09/2026)
+
+- The details form and image region now share a scrolling flow, removing the stretch-row gap above IMAGES. The single preview scales down from a 480×480 square to available pane width/viewport height. Save/Export Path/Delete sizing is unchanged and their row stays pinned. Long descriptions can require scrolling to see the whole photo; image crop/storage are unchanged.
+- During restart verification the shared WebView2 profile was held by a leftover VMap browser and startup failed with `0x800700AA` (resource in use). MainWindow now disposes its map control on close. The Bridge launcher additionally recovers same-user VMap browser processes only when no VMap app exists, then waits for their exit before launching. It does not remove browser profiles or touch other apps' browser processes.
+- Updated Bridge build: 0 warnings/errors. Verified live `mapReady: true`, map selection acknowledgement, visible basemap/pins, enlarged image and reachable pinned actions after recovery. No extra cosmetic tests added. Restored Butler Buildings, selection 45, 80 pins/61 active images. All 64 pre-update project/sidecar file hashes remained unchanged. Uses the existing VMap Bridge shortcut and MCP configuration; no MCP tool reload required.
+
 ### MCP pin image attachment (27/09/2026 follow-up)
 
 Connector 0.2 adds `vmap_attach_pin_image` (explicit pin, absolute local file or direct HTTP/HTTPS URL) and `vmap_get_pin_image` (active files/displayed image, sizes and SHA-256). Reuses the UI's decoding/cropping/storage/refresh pipeline. Attach only fills an empty slot and never replaces an existing image. Before persistence, asynchronous loads recheck project/pin identity, revision, busy/dirty/pending-save state and image ownership. Image metadata participates in revision checks, and stable request receipts prevent repeated attachment. Image-save and cache/panel-refresh outcomes are separate. Ordinary UI image replacement behavior is preserved.
