@@ -457,7 +457,7 @@ If step 1 pastes but doesn't run, the Run click is missing its button by that on
 
 ## Deviations from the plan
 
-- **The fonts live in `libonts\`**, not `promptonts\`, so they fall under the vendoring rule (the licence plus SHA-256 in `lib\VERSIONS.md`). `promptonts.css` points at them.
+- **The fonts live in `lib\fonts\`**, not `prompt\fonts\`, so they fall under the vendoring rule (the licence plus SHA-256 in `lib\VERSIONS.md`). `prompt\fonts.css` points at them.
 - **One Area Search window at a time.** The same goes for the Prompt Builder. Each button brings its open window forward instead of opening another.
 - **`PathGeometry` is named `PathMath` in code**, because it clashes with `System.Windows.Media.PathGeometry`.
 
