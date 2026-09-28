@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'uk.vmap.companion'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'uk.vmap.companion'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '1.0'
+        testInstrumentationRunner 'uk.vmap.companion.ThumbnailChecks'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+    testBuildType 'release'
+}
